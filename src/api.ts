@@ -14,6 +14,7 @@ export interface Config {
   folders: string[];
   accounts: Account[];
   language: string | null;
+  checkUpdates: boolean;
 }
 
 export interface Repo {
@@ -35,6 +36,8 @@ export interface Summary {
   changed: number;
   conflicted: number;
   lastCommitAt: number | null;
+  hasRemote: boolean;
+  /** Null if the address does not name a project on a server. */
   remote: { host: string; path: string } | null;
   webUrl: string | null;
   link: Link | null;
@@ -61,6 +64,28 @@ export interface FileChange {
   oldPath: string | null;
   added: number | null;
   removed: number | null;
+}
+
+export type Area = "staged" | "unstaged" | "untracked";
+
+export interface Change {
+  path: string;
+  oldPath: string | null;
+  kind: "added" | "modified" | "deleted" | "renamed" | "untracked" | "conflicted";
+}
+
+export interface Changes {
+  staged: Change[];
+  unstaged: Change[];
+  /** Text Git prepared for an unfinished merge. */
+  preparedMessage: string | null;
+}
+
+export interface ChangeDiff {
+  text: string;
+  truncated: boolean;
+  /** Names this version of the diff; line numbers are only valid together with it. */
+  id: string;
 }
 
 export interface Page<T> {
@@ -122,6 +147,8 @@ export const api = {
     invoke<Config>("add_account", { kind, baseUrl, token }),
   removeAccount: (id: string) => invoke<Config>("remove_account", { id }),
 
+  setCheckUpdates: (enabled: boolean) => invoke<Config>("set_check_updates", { enabled }),
+  newerVersion: () => invoke<string | null>("newer_version"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
 
   scan: () => invoke<Repo[]>("scan_repos"),
@@ -135,6 +162,17 @@ export const api = {
       file: file.path,
       oldFile: file.oldPath,
     }),
+  changes: (path: string) => invoke<Changes>("repo_changes", { path }),
+  changeDiff: (path: string, area: Area, change: Change) =>
+    invoke<ChangeDiff>("change_diff", { path, area, file: change.path, oldFile: change.oldPath }),
+  stage: (path: string, files: string[]) => invoke<void>("stage", { path, files }),
+  unstage: (path: string, files: string[]) => invoke<void>("unstage", { path, files }),
+  stageLines: (path: string, area: Area, file: string, id: string, lines: number[]) =>
+    invoke<void>("stage_lines", { path, area, file, id, lines }),
+  lastMessage: (path: string) => invoke<string>("last_message", { path }),
+  commit: (path: string, message: string, amend: boolean) => invoke<void>("commit", { path, message, amend }),
+  pull: (path: string, merge: boolean) => invoke<void>("pull", { path, merge }),
+  push: (path: string) => invoke<void>("push", { path }),
   fetch: (path: string) => invoke<void>("fetch_repo", { path }),
 
   issues: (link: Link, state: StateFilter, page: number) =>

@@ -2,13 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AppError, asError, type Page } from "./api";
 import { type Key, useText } from "./i18n";
 
-export function ErrorNote({ error, onRetry }: { error: AppError; onRetry?: () => void }) {
+interface NoteProps {
+  error: AppError;
+  onRetry?: () => void;
+  children?: React.ReactNode;
+}
+
+export function ErrorNote({ error, onRetry, children }: NoteProps) {
   const { t } = useText();
   return (
     <div className="error" role="alert">
       <p>{t(`err_${error.kind}` as Key)}</p>
       {error.message && <code>{error.message}</code>}
       {onRetry && <button type="button" onClick={onRetry}>{t("retry")}</button>}
+      {children}
     </div>
   );
 }
@@ -28,6 +35,10 @@ const ICONS = {
   external: "M10 6H6v12h12v-4M13 5h6v6M19 5l-8 8",
   branch: "M7 4v16M7 15c0-5 10-2 10-8M14.500 6.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0",
   close: "M6 6l12 12M18 6L6 18",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  pull: "M12 4v14m-6-6l6 6l6-6",
+  push: "M12 20V6m-6 6l6-6l6 6",
 };
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {

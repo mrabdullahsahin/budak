@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { version } from "../package.json";
 import { api, type AppError, asError, type Config, type Repo, type Summary } from "./api";
+import { Changes } from "./Changes";
 import { History } from "./History";
 import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
 import { Issues } from "./Issues";
@@ -39,8 +41,42 @@ function readSort(): Sort {
 type Entry = Summary | AppError;
 const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
 
+const DOWNLOAD = {
+  en: "https://mrabdullahsahin.github.io/budak/download/",
+  tr: "https://mrabdullahsahin.github.io/budak/tr/indir/",
+};
+const DAY = 86_400_000;
+
+interface UpdateCheck {
+  at: number;
+  /** The version that asked; after an update the old answer no longer counts. */
+  by: string;
+  found: string | null;
+}
+
+/** The newer version, if one is out. Asks at most once a day, and stays silent if it cannot. */
+function useUpdate(enabled: boolean): string | null {
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (!enabled) return;
+    const check = async () => {
+      const last = JSON.parse(localStorage.getItem("updateCheck") ?? "null") as UpdateCheck | null;
+      if (last?.by === version && Date.now() - last.at < DAY) return setFound(last.found);
+      const found = await api.newerVersion().catch(() => null);
+      localStorage.setItem("updateCheck", JSON.stringify({ at: Date.now(), by: version, found } satisfies UpdateCheck));
+      setFound(found);
+    };
+    void check();
+    // Budak can stay open for weeks.
+    const timer = setInterval(() => void check(), DAY / 24);
+    return () => clearInterval(timer);
+  }, [enabled]);
+  return found;
+}
+
 function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Config) => void }) {
-  const { t } = useText();
+  const { t, language } = useText();
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [selected, setSelected] = useState<string | null>(null);
@@ -91,6 +127,8 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
       setError(asError(e));
     }
   };
+
+  const update = useUpdate(config.checkUpdates);
 
   const visible = useMemo(() => {
     const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -154,6 +192,12 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
         {config.folders.length > 0 && repos && !visible.length && (
           <p className="quiet pad">{t(repos.length ? "noMatch" : "noRepos")}</p>
         )}
+        {update && (
+          <button className="update" onClick={() => void api.openUrl(DOWNLOAD[language])}>
+            {t("newVersion", { v: update })}
+            <Icon name="external" />
+          </button>
+        )}
         <footer>
           <button className="quiet-button" onClick={() => setSettings({ host: null })}>
             <Icon name="settings" />
@@ -172,7 +216,7 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
             repo={repo}
             entry={entries[repo.path]}
             version={version}
-            onFetched={async () => {
+            onChanged={async () => {
               await readOne(repo.path);
               setVersion((v) => v + 1);
             }}
@@ -233,40 +277,43 @@ function Counts({ s }: { s: Summary }) {
   );
 }
 
-type Tab = "history" | "issues" | "pulls";
+type Tab = "changes" | "history" | "issues" | "pulls";
 
 interface RepoViewProps {
   repo: Repo;
   entry: Entry | undefined;
   version: number;
-  onFetched: () => Promise<void>;
+  onChanged: () => Promise<void>;
   onConnect: (host: string) => void;
 }
 
-function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps) {
+function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps) {
   const { t } = useText();
-  const [tab, setTab] = useState<Tab>("history");
-  const [fetching, setFetching] = useState(false);
-  const [error, setError] = useState<AppError | null>(null);
   const summary = isSummary(entry) ? entry : null;
+  // Unfinished work is the likeliest reason to open a repository that has some.
+  const [tab, setTab] = useState<Tab>(summary?.changed ? "changes" : "history");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
 
   // Each refresh returns a new object; keep the old one so open lists do not reload.
   const linkKey = JSON.stringify(summary?.link ?? null);
   const link = useMemo(() => JSON.parse(linkKey) as Summary["link"], [linkKey]);
 
-  const fetchNow = async () => {
-    setFetching(true);
+  const sync = async (work: () => Promise<void>) => {
+    setWorking(true);
     setError(null);
     try {
-      await api.fetch(repo.path);
-      await onFetched();
+      await work();
     } catch (e) {
       setError(asError(e));
     }
-    setFetching(false);
+    // Also after a failure: a refused push has usually learned that the server is ahead.
+    await onChanged();
+    setWorking(false);
   };
 
   const tabs: [Tab, string][] = [
+    ["changes", summary?.changed ? `${t("changes")} ${summary.changed}` : t("changes")],
     ["history", t("history")],
     ["issues", t("issues")],
     ["pulls", t(link?.kind === "gitlab" ? "mergeRequests" : "pulls")],
@@ -282,9 +329,6 @@ function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps)
               <Icon name="branch" />
               {summary.branch ?? t("detached")}
             </span>
-            {summary.behind > 0 && <span>↓{summary.behind}</span>}
-            {summary.ahead > 0 && <span>↑{summary.ahead}</span>}
-            {summary.changed > 0 && <span className="dirty">{t("changedFiles", { n: summary.changed })}</span>}
             {summary.conflicted > 0 && <span className="conflict">{t("conflicts", { n: summary.conflicted })}</span>}
           </p>
         )}
@@ -298,11 +342,35 @@ function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps)
             <Icon name="external" />
           </button>
         )}
-        {summary?.remote && (
-          <button disabled={fetching} onClick={() => void fetchNow()}>
-            <Icon name="fetch" />
-            {t(fetching ? "fetching" : "fetch")}
-          </button>
+        {summary?.hasRemote && (
+          <>
+            <button
+              className="plain-icon"
+              disabled={working}
+              onClick={() => void sync(() => api.fetch(repo.path))}
+              aria-label={t("fetch")}
+              title={t("fetch")}
+            >
+              <Icon name="refresh" />
+            </button>
+            {summary.upstream && (
+              <button disabled={working} onClick={() => void sync(() => api.pull(repo.path, false))}>
+                <Icon name="pull" />
+                {t("pull")}
+                {summary.behind > 0 && <strong>{summary.behind}</strong>}
+              </button>
+            )}
+            {summary.branch && summary.lastCommitAt !== null && (
+              <button
+                disabled={working || (summary.upstream !== null && summary.ahead === 0)}
+                onClick={() => void sync(() => api.push(repo.path))}
+              >
+                <Icon name="push" />
+                {t(summary.upstream ? "push" : "publish")}
+                {summary.ahead > 0 && <strong>{summary.ahead}</strong>}
+              </button>
+            )}
+          </>
         )}
       </header>
       <div className="tabs" role="tablist">
@@ -312,8 +380,18 @@ function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps)
           </button>
         ))}
       </div>
-      {error && <ErrorNote error={error} />}
-      {tab === "history" ? (
+      {error && (
+        <ErrorNote error={error}>
+          {error.kind === "diverged" && (
+            <button disabled={working} onClick={() => void sync(() => api.pull(repo.path, true))}>
+              {t("mergePull")}
+            </button>
+          )}
+        </ErrorNote>
+      )}
+      {tab === "changes" ? (
+        summary && <Changes path={repo.path} version={version} summary={summary} onChanged={onChanged} />
+      ) : tab === "history" ? (
         <History path={repo.path} version={version} />
       ) : link ? (
         tab === "issues" ? <Issues link={link} /> : <Pulls link={link} />

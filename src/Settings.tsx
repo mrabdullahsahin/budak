@@ -88,6 +88,18 @@ export function Settings({ config, host, onChange, onAddFolder, onClose }: Props
         )}
       </section>
 
+      <section>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={config.checkUpdates}
+            onChange={(e) => apply(api.setCheckUpdates(e.target.checked))}
+          />
+          {t("checkUpdates")}
+        </label>
+        <p className="quiet check-help">{t("checkUpdatesHelp")}</p>
+      </section>
+
       <section className="bar">
         <h2>{t("language")}</h2>
         <div className="segmented" role="group" aria-label={t("language")}>
