@@ -35,6 +35,18 @@
 </section>
 
 <section class="wide">
+<h2>Çakışmaları tek tek çöz</h2>
+<p>Birleştir veya rebase yap. İki taraf aynı satırları değiştirdiyse neyin kalacağını sen seç: seninki, onlarınki, ikisi birden ya da kendi yazdığın. İşin içinden çıkamazsan vazgeç, başladığın yere dönersin.</p>
+{{shot conflict "Budak'ta src/reports.py dosyasındaki bir çakışma; iki hali yan yana, düzenlenen sonuç altta"}}
+</section>
+
+<section class="wide">
+<h2>Fikrini değiştirebilirsin</h2>
+<p>Göndermeden önce commit'lerini topla: sürükleyip sırala, ikisini birleştir, iletisini düzelt. Her adımın bir geri al düğmesi var. Attığın değişiklikleri bile yaklaşık bir ay boyunca geri koyabilirsin.</p>
+{{shot edit "Budak'ta sırası değiştirilen üç commit; biri alttakiyle birleştiriliyor"}}
+</section>
+
+<section class="wide">
 <h2>Issue'lar için tarayıcı açma</h2>
 <p>Issue aç, yanıtla, kapat, yeniden aç. GitHub ve GitLab Budak'ta aynı görünür; iş projesinden kendi projene geçmek tek tık.</p>
 {{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
@@ -64,14 +76,14 @@
 
 <section class="wide">
 <h2>Diğerleriyle karşılaştırma</h2>
-<p>Budak henüz genç. Git uygulamanda her gün rebase yapıyor veya çakışma çözüyorsan şimdilik başka bir istemci işini daha iyi görür; tabloda da öyle yazıyor.</p>
+<p>Budak henüz genç, diğerlerini çok daha fazla kişi denedi. Onların nerede daha fazlasını yaptığı da tabloda yazıyor.</p>
 {{comparison short}}
 <p><a href="{{link compare}}">Tam karşılaştırma, kaynaklar ve hangisini seçmelisin</a></p>
 </section>
 
 <section>
 <h2>Henüz yapmadıkları</h2>
-<p>Budak henüz rebase yapmaz ve çakışma çözmez. Geçmişi düzenleyen araçlar iş kaybettirebileceği için önce geri alma yapılacak, ardından onlar gelecek. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
+<p>Submodule, worktree ve Git LFS için ayrı araçları yok, bir commit'i ikiye bölemez, Bitbucket'a ve Azure DevOps'a bağlanmaz. Sırada ne olduğu <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
 </section>
 
 <section>
@@ -88,7 +100,7 @@
 <details><summary>GitHub veya GitLab hesabı olmadan çalışır mı?</summary>
 <p>Evet. Repo listesi ve commit graph her Git reposuyla çalışır. Hesap yalnızca issue ve istekler için gerekir.</p></details>
 <details><summary>Repolarıma zarar verebilir mi?</summary>
-<p>Vermeyecek şekilde yapıldı. Budak dosyalarının üzerine yazmaz, değişikliklerini atmaz, <code>.env</code> gibi yok sayılan dosyalara bile dokunmaz, zorla push yapmaz. Sildiğin dalı veya stash'i hemen geri alabilirsin. Son commit'ini değiştirebilir, ama yalnızca henüz kimsede yokken. Birleştirme çakışırsa geri alır ve işini olduğu gibi bırakır.</p></details>
+<p>Vermeyecek şekilde yapıldı. Budak, Git'in tanımadığı dosyaların üzerine yazmaz, <code>.env</code> gibi yok sayılanların bile; zorla push da yapmaz. Yalnızca henüz sunucuda olmayan commit'leri değiştirir, onu da geri alabilirsin. Attığın değişiklikler yaklaşık bir ay saklanır, sildiğin dalı veya stash'i hemen geri getirebilirsin. Testler gerçek repolarda binlerce rastgele işlem yapıp hiçbir şeyin kaybolmadığını denetler.</p></details>
 <details><summary>Açarken sistemim neden uyarı veriyor?</summary>
 <p>Paketler henüz ücretli bir sertifikayla imzalı değil. Windows ve macOS'ta nasıl açacağın <a href="{{link download}}">indirme sayfasında</a> yazıyor.</p></details>
 </section>

@@ -35,6 +35,18 @@
 </section>
 
 <section class="wide">
+<h2>Solve conflicts one at a time</h2>
+<p>Merge or rebase, and if both sides changed the same lines, choose what stays: yours, theirs, both, or your own text. If it gets out of hand, give up and you are back where you started.</p>
+{{shot conflict "A conflict in src/reports.py in Budak, with both versions side by side and the edited result below"}}
+</section>
+
+<section class="wide">
+<h2>Change your mind</h2>
+<p>Tidy your commits before you push them: drag them into order, join two, fix a message. Every step has an undo button, and even changes you threw away can be put back for about a month.</p>
+{{shot edit "Three commits in Budak being put into another order, one of them joined with the next"}}
+</section>
+
+<section class="wide">
 <h2>Handle issues without opening a browser</h2>
 <p>Open an issue, answer it, close it or open it again. GitHub and GitLab look the same in Budak, so switching between a work project and a hobby project takes one click.</p>
 {{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
@@ -64,14 +76,14 @@
 
 <section class="wide">
 <h2>How it compares</h2>
-<p>Budak is young. If you rebase or solve conflicts in your Git app every day, another client serves you better for now, and the table says so.</p>
+<p>Budak is young, and the others have been tested by many more people. The table also shows where they do more.</p>
 {{comparison short}}
 <p><a href="{{link compare}}">Full comparison, sources and which one to choose</a></p>
 </section>
 
 <section>
 <h2>What it does not do yet</h2>
-<p>Budak cannot rebase or solve conflicts yet. Tools that rewrite history can lose work, so undo comes first, and they follow. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
+<p>Budak has no tools for submodules, worktrees or Git LFS, cannot split a commit in two, and does not connect to Bitbucket or Azure DevOps. What comes next is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
 </section>
 
 <section>
@@ -88,7 +100,7 @@
 <details><summary>Does it work without a GitHub or GitLab account?</summary>
 <p>Yes. The repository list and commit graph work with any Git repository. You need an account only for issues and requests.</p></details>
 <details><summary>Can Budak damage my repositories?</summary>
-<p>It is built not to. Budak never overwrites your files or throws away changes, not even ignored files such as <code>.env</code>, and never forces a push. A branch or stash you delete can be restored right away. It can change your last commit, but only while nobody else has it. If a merge runs into a conflict, Budak undoes it and leaves your work as it was.</p></details>
+<p>It is built not to. Budak never overwrites files Git does not know, not even ignored ones such as <code>.env</code>, and never forces a push. It changes only commits that are not on a server yet, and you can undo that. Changes you discard are kept for about a month, and a branch or stash you delete can be restored right away. Tests run thousands of random actions on real repositories to check that nothing gets lost.</p></details>
 <details><summary>Why does my system warn me when I open it?</summary>
 <p>The builds are not signed with a paid certificate yet. The <a href="{{link download}}">download page</a> explains how to open Budak on Windows and macOS.</p></details>
 </section>

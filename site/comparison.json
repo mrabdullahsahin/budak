@@ -15,7 +15,7 @@
     { "name": { "en": "Branches and stash", "tr": "Dallar ve stash" }, "values": [
       "yes", "yes", "yes", "yes", "yes", "yes" ] },
     { "short": true, "name": { "en": "Rebase", "tr": "Rebase" }, "values": [
-      ["no", { "en": "Not yet", "tr": "Henüz yok" }], "yes", "yes", "yes", "yes", "yes" ] },
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
     { "short": true, "name": { "en": "Create issues inside the app", "tr": "Uygulama içinden issue açma" }, "values": [
       "yes",
       ["part", { "en": "Paid plans; free plan is view only", "tr": "Ücretli planda; ücretsiz planda yalnızca görüntüleme" }],
