@@ -20,6 +20,16 @@ export function ErrorNote({ error, onRetry, children }: NoteProps) {
   );
 }
 
+/** Something that happened or needs a decision, with its buttons. */
+export function Note({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <div className="note" role="status">
+      <p>{text}</p>
+      {children}
+    </div>
+  );
+}
+
 export function WebLink({ url, children }: { url: string; children: React.ReactNode }) {
   return (
     <button type="button" className="link" onClick={() => void api.openUrl(url)}>
@@ -34,6 +44,9 @@ const ICONS = {
   fetch: "M12 4v11m-5-5l5 5l5-5M5 20h14",
   external: "M10 6H6v12h12v-4M13 5h6v6M19 5l-8 8",
   branch: "M7 4v16M7 15c0-5 10-2 10-8M14.500 6.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0",
+  check: "M5 12.5l4.500 4.500L19 7.500",
+  edit: "M5 19l1-4L16 5l3 3L9 18z",
+  trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",

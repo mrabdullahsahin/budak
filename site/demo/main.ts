@@ -1,4 +1,4 @@
-import type { Area, Change, Config, Issue, Link, Pull, Summary } from "../../src/api";
+import type { Area, Branch, Change, Config, Issue, Link, Pull, Stash, Summary } from "../../src/api";
 import repos from "./repos.json";
 
 const now = Date.now() / 1000;
@@ -106,6 +106,44 @@ const setStaged = (a: Args, staged: boolean) => {
   for (const f of filesOf(a.path)) if ((a.files as string[]).includes(f.path)) for (const l of f.lines) l.staged = staged;
 };
 
+/** What is not in repos.json about branches: where the server is, and what others pushed there. */
+const upstreams = new Map<string, Map<string, number>>(repos.map((r) => [r.name, new Map([[r.branch, r.ahead]])]));
+upstreams.get("warehouse-api")!.set("feature/reports", 0);
+const serverOnly = new Map([["warehouse-api", ["feature/labels"]]]);
+const newSha = () => Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+const fail = (kind: string, message = "") => Promise.reject({ kind, message });
+
+type DemoRepo = (typeof repos)[number];
+const tipOf = (r: DemoRepo, name: string) => r.commits.find((c) => c.refs.some((x) => x.kind === "branch" && x.name === name));
+const headOf = (r: DemoRepo) => tipOf(r, r.branch) ?? r.commits[0]!;
+function moveHead(r: DemoRepo, name: string) {
+  for (const c of r.commits) for (const x of c.refs) x.head = x.kind === "branch" && x.name === name;
+  r.branch = name;
+  r.ahead = upstreams.get(r.name)!.get(name) ?? 0;
+}
+
+const stashes = new Map<string, (Stash & { files: WorkFile[] })[]>(repos.map((r) => [r.name, []]));
+stashes.get("warehouse-api")!.push({
+  sha: newSha(), untracked: null, date: now - 90_000, branch: "main", note: "Faster search, not finished",
+  message: "On main: Faster search, not finished",
+  files: [file("src/search.py", ` def search(items, text):
+-    return [i for i in items if text in i.name]
++    wanted = text.casefold()
++    return [i for i in items if wanted in i.name.casefold()]`)],
+});
+const stashList = (path: unknown) => stashes.get(repo(path).name)!;
+const saveStash = (path: unknown, note: string) => {
+  const r = repo(path);
+  const subject = headOf(r).subject;
+  stashList(path).unshift({
+    sha: newSha(), untracked: null, date: now, branch: r.branch, note: note || subject,
+    message: note ? `On ${r.branch}: ${note}` : `WIP on ${r.branch}: ${headOf(r).sha.slice(0, 7)} ${subject}`, files: filesOf(path),
+  });
+  work.set(r.name, []);
+  r.changed = 0;
+};
+let removedStash: (Stash & { files: WorkFile[] }) | undefined;
+
 type Args = Record<string, unknown>;
 const commands: Record<string, (args: Args) => unknown> = {
   get_config: () => config,
@@ -148,12 +186,12 @@ const commands: Record<string, (args: Args) => unknown> = {
     }));
     if (a.amend) Object.assign(r.commits[0]!, { subject, files: [...r.commits[0]!.files, ...files] });
     else {
-      const last = r.commits.find((c) => c.refs.some((x) => x.head)) ?? r.commits[0]!;
+      const last = headOf(r);
       const moved = last.refs.filter((x) => x.head);
       last.refs = last.refs.filter((x) => !x.head);
-      const sha = Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-      r.commits.unshift({ sha, parents: [last.sha], author: "You", email: "you@example.com", age: 0, refs: moved, subject, files });
+      r.commits.unshift({ sha: newSha(), parents: [last.sha], author: "You", email: "you@example.com", age: 0, refs: moved, subject, files });
       r.ahead++;
+      if (upstreams.get(r.name)!.has(r.branch)) upstreams.get(r.name)!.set(r.branch, r.ahead);
     }
     for (const f of filesOf(a.path)) {
       f.lines = f.lines.filter((l) => !(l.sign === "-" && l.staged)).map((l) => (l.staged ? { ...l, sign: " ", staged: false } : l));
@@ -162,14 +200,98 @@ const commands: Record<string, (args: Args) => unknown> = {
     r.changed = work.get(r.name)!.length;
   },
   pull: (a) => new Promise<void>((done) => setTimeout(() => (repo(a.path).behind = 0, done()), 700)),
-  push: (a) => new Promise<void>((done) => setTimeout(() => (repo(a.path).ahead = 0, done()), 700)),
+  push: (a) => new Promise<void>((done) => setTimeout(() => {
+    const r = repo(a.path);
+    r.ahead = 0;
+    upstreams.get(r.name)!.set(r.branch, 0);
+    done();
+  }, 700)),
+  list_branches: (a): Branch[] => {
+    const r = repo(a.path);
+    const known = upstreams.get(r.name)!;
+    const local = r.commits.flatMap((c) => c.refs.filter((x) => x.kind === "branch").map((x) => ({
+      name: x.name, remote: false, current: x.name === r.branch, elsewhere: false, gone: false,
+      upstream: known.has(x.name) ? `origin/${x.name}` : null, ahead: known.get(x.name) ?? 0,
+      behind: x.name === r.branch ? r.behind : 0, date: Math.round(now - c.age),
+    })));
+    const remote = [...known.keys(), ...(serverOnly.get(r.name) ?? [])].map((name) => ({
+      name: `origin/${name}`, remote: true, current: false, elsewhere: false, gone: false, upstream: null, ahead: 0,
+      behind: 0, date: Math.round(now - headOf(r).age) - 7200,
+    }));
+    return [...local, ...remote];
+  },
+  create_branch: (a) => {
+    const r = repo(a.path);
+    const name = String(a.name);
+    if (tipOf(r, name)) return fail("branchExists");
+    if (/^[-./]|\.\.|[~^:?*[\\\s]|[/.]$|@\{/.test(name)) return fail("branchName", name);
+    const at = r.commits.find((c) => c.sha === a.start) ?? headOf(r);
+    at.refs.unshift({ kind: "branch", name, head: false });
+    return moveHead(r, name);
+  },
+  switch_branch: (a) => {
+    const r = repo(a.path);
+    // One sample shows what happens when unfinished work is in the way.
+    if (a.name === "fix/rounding" && r.changed && !a.stash) return fail("overwrite", filesOf(a.path)[0]!.path);
+    if (a.stash) saveStash(a.path, "");
+    const name = a.remote ? String(a.name).replace("origin/", "") : String(a.name);
+    if (!tipOf(r, name)) {
+      headOf(r).refs.unshift({ kind: "branch", name, head: false });
+      upstreams.get(r.name)!.set(name, 0);
+    }
+    return moveHead(r, name);
+  },
+  rename_branch: (a) => {
+    const r = repo(a.path);
+    if (tipOf(r, String(a.newName))) return fail("branchExists");
+    const ref = tipOf(r, String(a.name))!.refs.find((x) => x.kind === "branch" && x.name === a.name)!;
+    ref.name = String(a.newName);
+    if (ref.head) moveHead(r, ref.name);
+  },
+  delete_branch: (a) => {
+    const r = repo(a.path);
+    const tip = tipOf(r, String(a.name))!;
+    if (a.name === "feature/reports" && !a.force) return fail("notMerged");
+    tip.refs = tip.refs.filter((x) => x.kind !== "branch" || x.name !== a.name);
+    return { name: a.name, sha: tip.sha, upstream: null };
+  },
+  restore_branch: (a) => {
+    const { name, sha } = a.deleted as { name: string; sha: string };
+    repo(a.path).commits.find((c) => c.sha === sha)!.refs.push({ kind: "branch", name, head: false });
+  },
+  list_stashes: (a) => stashList(a.path).map(({ files: _, ...s }) => s),
+  save_stash: (a) => saveStash(a.path, String(a.note).trim()),
+  apply_stash: (a) => {
+    const list = stashList(a.path);
+    const s = list.find((s) => s.sha === a.sha)!;
+    const both = s.files.filter((f) => filesOf(a.path).some((x) => x.path === f.path));
+    if (both.length) return fail("overwrite", both.map((f) => f.path).join("\n"));
+    work.set(repo(a.path).name, [...filesOf(a.path), ...structuredClone(s.files)]);
+    repo(a.path).changed = filesOf(a.path).length;
+    if (a.remove) list.splice(list.indexOf(s), 1);
+  },
+  drop_stash: (a) => {
+    const list = stashList(a.path);
+    [removedStash] = list.splice(list.findIndex((s) => s.sha === a.sha), 1);
+    const { files: _, ...s } = removedStash!;
+    return s;
+  },
+  restore_stash: (a) => void stashList(a.path).unshift(removedStash!),
+  search_log: (a) => {
+    const words = String(a.text).toLowerCase().split(/\s+/);
+    return repo(a.path).commits.filter((c) => {
+      const text = a.within === "file" ? c.files.map((f) => f.path).join("\n") : `${c.subject}\n${c.author}\n${c.email}\n${c.sha}`;
+      return words.every((w) => text.toLowerCase().includes(w));
+    }).slice(Number(a.skip), Number(a.skip) + Number(a.limit))
+      .map(({ age, files: _, ...c }) => ({ ...c, date: Math.round(now - age) }));
+  },
   scan_repos: () => repos.map((r) => ({ name: r.name, path: `~/code/${r.name}` })).sort((a, b) => a.name.localeCompare(b.name)),
   repo_summary: (a): Summary => {
     const r = repo(a.path);
     const host = r.kind === "github" ? "github.com" : "gitlab.example.com";
     return {
       branch: r.branch,
-      upstream: `origin/${r.branch}`,
+      upstream: upstreams.get(r.name)!.has(r.branch) ? `origin/${r.branch}` : null,
       ahead: r.ahead,
       behind: r.behind,
       changed: r.changed,
@@ -185,11 +307,19 @@ const commands: Record<string, (args: Args) => unknown> = {
     repo(a.path)
       .commits.slice(Number(a.skip), Number(a.skip) + Number(a.limit))
       .map(({ age, files: _, ...c }) => ({ ...c, date: Math.round(now - age) })),
-  commit_files: (a) => repo(a.path).commits.find((c) => c.sha === a.sha)!.files.map(({ diff: _, ...f }) => f),
-  commit_diff: (a) => ({
-    text: repo(a.path).commits.find((c) => c.sha === a.sha)!.files.find((f) => f.path === a.file)!.diff,
-    truncated: false,
-  }),
+  commit_files: (a) => {
+    const stash = stashList(a.path).find((s) => s.sha === a.sha);
+    if (!stash) return repo(a.path).commits.find((c) => c.sha === a.sha)!.files.map(({ diff: _, ...f }) => f);
+    const count = (f: WorkFile, sign: string) => f.lines.filter((l) => l.sign === sign).length;
+    return stash.files.map((f) => ({ path: f.path, oldPath: null, added: count(f, "+"), removed: count(f, "-") }));
+  },
+  commit_diff: (a) => {
+    const stash = stashList(a.path).find((s) => s.sha === a.sha);
+    const text = stash
+      ? diffOf({ ...stash.files.find((f) => f.path === a.file)!, isNew: false }, "unstaged")
+      : repo(a.path).commits.find((c) => c.sha === a.sha)!.files.find((f) => f.path === a.file)!.diff;
+    return { text, truncated: false };
+  },
   list_issues: (a) => ({
     items: isMain(a.project) ? issues.filter((i) => i.open === (a.state === "open")) : [],
     next: null,

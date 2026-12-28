@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AppError, asError, type Commit, type FileChange } from "./api";
+import { api, type AppError, asError, type Commit, type FileChange, type SearchIn } from "./api";
 import { type GraphRow, layout } from "./graph";
 import { ago, useText } from "./i18n";
 import { ErrorNote, Icon } from "./ui";
@@ -13,78 +13,132 @@ const COLORS = 8;
 const x = (lane: number) => 12 + Math.min(lane, MAX_LANES) * LANE;
 const lineColor = (n: number) => `var(--lane-${n % COLORS})`;
 
-export function History({ path, version }: { path: string; version: number }) {
+const SEARCH_DELAY = 300;
+
+interface Query {
+  text: string;
+  within: SearchIn;
+}
+
+interface Props {
+  path: string;
+  version: number;
+  onBranch: (start: Commit) => void;
+}
+
+export function History({ path, version, onBranch }: Props) {
   const { t } = useText();
+  const [query, setQuery] = useState<Query>({ text: "", within: "commit" });
   const [commits, setCommits] = useState<Commit[]>([]);
+  /** The search `commits` belongs to; empty for the whole history. */
+  const [found, setFound] = useState("");
   const [complete, setComplete] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const busy = useRef(false);
+  const [selected, setSelected] = useState<Commit | null>(null);
+  // Answers to anything but the latest question are ignored.
+  const run = useRef(0);
 
-  const loadMore = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const batch = await api.log(path, commits.length, PAGE);
-      setCommits([...commits, ...batch]);
-      setComplete(batch.length < PAGE);
-    } catch (e) {
-      setError(asError(e));
-    }
-    busy.current = false;
-    setLoading(false);
-  }, [path, commits]);
+  const text = query.text.trim();
+  const { within } = query;
+  const key = text && `${within} ${text}`;
+  const shown = useRef({ key: "", count: 0 });
+  shown.current = { key: found, count: commits.length };
 
-  // Reload what is on screen after a refresh, without emptying the list first.
-  const shown = useRef(PAGE);
-  shown.current = Math.max(PAGE, commits.length);
+  const load = useCallback(
+    async (skip: number, limit: number) => {
+      const id = ++run.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const batch = await (text ? api.search(path, text, within, skip, limit) : api.log(path, skip, limit));
+        if (id !== run.current) return;
+        setCommits((old) => (skip ? [...old, ...batch] : batch));
+        setFound(key);
+        setComplete(batch.length < limit);
+        // For example after the last commit was changed.
+        if (!text && !skip && batch.length < limit) setSelected((s) => (batch.some((c) => c.sha === s?.sha) ? s : null));
+      } catch (e) {
+        if (id === run.current) setError(asError(e));
+      }
+      if (id === run.current) setLoading(false);
+    },
+    [path, text, within, key],
+  );
+
+  // A refresh reloads as much as is on screen, without emptying the list first.
+  const lastVersion = useRef(version);
   useEffect(() => {
-    let current = true;
-    busy.current = true;
-    setLoading(true);
-    const count = shown.current;
-    api
-      .log(path, 0, count)
-      .then((batch) => {
-        if (!current) return;
-        setCommits(batch);
-        setComplete(batch.length < count);
-        setError(null);
-      })
-      .catch((e: unknown) => current && setError(asError(e)))
-      .finally(() => {
-        if (!current) return;
-        busy.current = false;
-        setLoading(false);
-      });
+    const refreshed = lastVersion.current !== version;
+    lastVersion.current = version;
+    const count = Math.max(PAGE, shown.current.key === key ? shown.current.count : 0);
+    // Only typing waits; opening, refreshing and clearing the search do not.
+    const timer = setTimeout(() => void load(0, count), key && !refreshed ? SEARCH_DELAY : 0);
     return () => {
-      current = false;
+      clearTimeout(timer);
+      run.current++;
     };
-  }, [path, version]);
+  }, [load, key, version]);
 
-  const rows = useMemo(() => layout(commits), [commits]);
-  const commit = commits.find((c) => c.sha === selected);
+  const rows = useMemo(() => (found ? null : layout(commits)), [commits, found]);
 
-  if (error && !commits.length) return <ErrorNote error={error} />;
-  if (!commits.length) return <p className="quiet pad">{t(loading ? "loading" : "noCommits")}</p>;
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "f" || !(e.metaKey || e.ctrlKey)) return;
+      e.preventDefault();
+      field.current?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="history">
-      <CommitList
-        commits={commits}
-        rows={rows}
-        selected={selected}
-        onSelect={setSelected}
-        onEnd={() => {
-          if (!complete && !error) void loadMore();
-        }}
-      />
-      {error && <ErrorNote error={error} onRetry={() => void loadMore()} />}
-      {commit && (
-        <CommitDetail key={commit.sha} path={path} commit={commit} onClose={() => setSelected(null)} />
+      <div className="search" role="search">
+        <input
+          ref={field}
+          type="search"
+          value={query.text}
+          placeholder={t(within === "file" ? "searchFiles" : "searchCommits")}
+          aria-label={t(within === "file" ? "searchFiles" : "searchCommits")}
+          onChange={(e) => setQuery({ within, text: e.target.value })}
+        />
+        {loading && key !== found && <span className="quiet">{t("searching")}</span>}
+        <select
+          aria-label={t("searchIn")}
+          value={within}
+          onChange={(e) => setQuery({ text: query.text, within: e.target.value as SearchIn })}
+        >
+          <option value="commit">{t("inCommits")}</option>
+          <option value="file">{t("inFiles")}</option>
+        </select>
+      </div>
+      {commits.length > 0 && (
+        <CommitList
+          key={found}
+          commits={commits}
+          rows={rows}
+          selected={selected?.sha ?? null}
+          onSelect={setSelected}
+          onEnd={() => {
+            if (!complete && !loading && !error && found === key) void load(commits.length, PAGE);
+          }}
+        />
+      )}
+      {error ? (
+        <ErrorNote error={error} onRetry={() => void load(0, PAGE)} />
+      ) : (
+        !commits.length && <p className="quiet pad">{t(loading ? "loading" : found ? "noFound" : "noCommits")}</p>
+      )}
+      {selected && (
+        <CommitDetail
+          key={selected.sha}
+          path={path}
+          commit={selected}
+          onBranch={() => onBranch(selected)}
+          onClose={() => setSelected(null)}
+        />
       )}
     </div>
   );
@@ -92,9 +146,10 @@ export function History({ path, version }: { path: string; version: number }) {
 
 interface ListProps {
   commits: Commit[];
-  rows: GraphRow[];
+  /** Null for search results: a graph with most commits missing would mislead. */
+  rows: GraphRow[] | null;
   selected: string | null;
-  onSelect: (sha: string) => void;
+  onSelect: (commit: Commit) => void;
   onEnd: () => void;
 }
 
@@ -123,7 +178,7 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
   }, [last, commits.length]);
 
   // The widest row on screen sets the graph column, so subjects line up.
-  const lanes = Math.min(MAX_LANES + 1, Math.max(2, ...rows.slice(first, last).map((r) => r.width)));
+  const lanes = Math.min(MAX_LANES + 1, Math.max(2, ...(rows ?? []).slice(first, last).map((r) => r.width)));
   const graphWidth = x(lanes - 1) + 12;
 
   const move = (e: React.KeyboardEvent) => {
@@ -132,7 +187,7 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
     e.preventDefault();
     const at = commits.findIndex((c) => c.sha === selected);
     const to = Math.max(0, Math.min(commits.length - 1, at + step));
-    onSelect(commits[to]!.sha);
+    onSelect(commits[to]!);
     const el = box.current!;
     if (to * ROW < el.scrollTop) el.scrollTop = to * ROW;
     if ((to + 1) * ROW > el.scrollTop + el.clientHeight) el.scrollTop = (to + 1) * ROW - el.clientHeight;
@@ -153,7 +208,7 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
           <CommitRow
             key={c.sha}
             commit={c}
-            row={rows[first + i]!}
+            row={rows?.[first + i] ?? null}
             top={(first + i) * ROW}
             graphWidth={graphWidth}
             selected={c.sha === selected}
@@ -167,11 +222,11 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
 
 interface RowProps {
   commit: Commit;
-  row: GraphRow;
+  row: GraphRow | null;
   top: number;
   graphWidth: number;
   selected: boolean;
-  onSelect: (sha: string) => void;
+  onSelect: (commit: Commit) => void;
 }
 
 const CommitRow = memo(function CommitRow({ commit, row, top, graphWidth, selected, onSelect }: RowProps) {
@@ -183,9 +238,9 @@ const CommitRow = memo(function CommitRow({ commit, row, top, graphWidth, select
       role="option"
       aria-selected={selected}
       style={{ transform: `translateY(${top}px)`, height: ROW }}
-      onClick={() => onSelect(commit.sha)}
+      onClick={() => onSelect(commit)}
     >
-      <Graph row={row} width={graphWidth} isMerge={commit.parents.length > 1} />
+      {row ? <Graph row={row} width={graphWidth} isMerge={commit.parents.length > 1} /> : <span className="no-graph" />}
       <span className="subject">
         {commit.refs.map((r) => (
           <span key={r.kind + r.name} className={`ref ref-${r.kind}${r.head ? " ref-current" : ""}`}>
@@ -240,31 +295,25 @@ function curve(x1: number, y1: number, x2: number, y2: number) {
   return `M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}`;
 }
 
-function CommitDetail({ path, commit, onClose }: { path: string; commit: Commit; onClose: () => void }) {
+type CommitFile = FileChange & { sha: string };
+
+interface DetailProps {
+  path: string;
+  commit: Commit;
+  onBranch: () => void;
+  onClose: () => void;
+}
+
+function CommitDetail({ path, commit, onBranch, onClose }: DetailProps) {
   const { t, language } = useText();
-  const [files, setFiles] = useState<FileChange[] | null>(null);
-  const [file, setFile] = useState<FileChange | null>(null);
-  const [error, setError] = useState<AppError | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    api
-      .files(path, commit.sha)
-      .then((list) => {
-        if (!current) return;
-        setFiles(list);
-        setFile(list[0] ?? null);
-      })
-      .catch((e: unknown) => current && setError(asError(e)));
-    return () => {
-      current = false;
-    };
-  }, [path, commit.sha]);
-
   return (
     <section className="detail">
       <header>
         <h2>{commit.subject}</h2>
+        <button onClick={onBranch}>
+          <Icon name="branch" />
+          {t("branchHere")}
+        </button>
         <button className="plain-icon" onClick={onClose} aria-label={t("close")} title={t("close")}>
           <Icon name="close" />
         </button>
@@ -273,6 +322,38 @@ function CommitDetail({ path, commit, onClose }: { path: string; commit: Commit;
           {commit.parents.length > 1 && `, ${t("merge")}`} <code>{commit.sha}</code>
         </p>
       </header>
+      <FileDiffs path={path} shas={[commit.sha]} />
+    </section>
+  );
+}
+
+/** The files of one or more commits, with the diff of the chosen one. */
+export function FileDiffs({ path, shas }: { path: string; shas: string[] }) {
+  const { t } = useText();
+  const key = shas.join(" ");
+  const [files, setFiles] = useState<CommitFile[] | null>(null);
+  const [file, setFile] = useState<CommitFile | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    setError(null);
+    const each = key.split(" ").map(async (sha) => (await api.files(path, sha)).map((f) => ({ ...f, sha })));
+    Promise.all(each)
+      .then((lists) => {
+        if (!current) return;
+        const list = lists.flat();
+        setFiles(list);
+        setFile(list[0] ?? null);
+      })
+      .catch((e: unknown) => current && setError(asError(e)));
+    return () => {
+      current = false;
+    };
+  }, [path, key]);
+
+  return (
+    <>
       {error && <ErrorNote error={error} />}
       <div className="detail-body">
         <ul className="files">
@@ -295,18 +376,18 @@ function CommitDetail({ path, commit, onClose }: { path: string; commit: Commit;
           ))}
         </ul>
         {file ? (
-          <DiffView key={file.path} path={path} sha={commit.sha} file={file} />
+          <DiffView key={file.sha + file.path} path={path} file={file} />
         ) : (
           files && <p className="quiet pad">{t("noTextDiff")}</p>
         )}
       </div>
-    </section>
+    </>
   );
 }
 
 const MAX_LINES = 5000;
 
-function DiffView({ path, sha, file }: { path: string; sha: string; file: FileChange }) {
+function DiffView({ path, file }: { path: string; file: CommitFile }) {
   const { t } = useText();
   const [lines, setLines] = useState<string[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -315,7 +396,7 @@ function DiffView({ path, sha, file }: { path: string; sha: string; file: FileCh
   useEffect(() => {
     let current = true;
     api
-      .diff(path, sha, file)
+      .diff(path, file.sha, file)
       .then(({ text, truncated }) => {
         if (!current) return;
         const all = text.replace(/\n$/, "").split("\n");
@@ -328,7 +409,7 @@ function DiffView({ path, sha, file }: { path: string; sha: string; file: FileCh
     return () => {
       current = false;
     };
-  }, [path, sha, file]);
+  }, [path, file]);
 
   if (error) return <ErrorNote error={error} />;
   if (!lines) return <div className="diff" />;

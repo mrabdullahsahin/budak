@@ -59,6 +59,41 @@ export interface Commit {
   refs: Ref[];
 }
 
+export interface Branch {
+  /** Without `refs/heads/`; remote ones start with the remote's name. */
+  name: string;
+  remote: boolean;
+  current: boolean;
+  /** Open in another worktree. */
+  elsewhere: boolean;
+  upstream: string | null;
+  /** The upstream was deleted on the server. */
+  gone: boolean;
+  ahead: number;
+  behind: number;
+  date: number;
+}
+
+/** What it takes to bring a deleted branch back. */
+export interface DeletedBranch {
+  name: string;
+  sha: string;
+  upstream: string | null;
+}
+
+export interface Stash {
+  sha: string;
+  /** Commit that holds the files Git did not know yet. */
+  untracked: string | null;
+  date: number;
+  branch: string | null;
+  note: string;
+  message: string;
+}
+
+/** `commit` looks at message, author and id; `file` at the paths of changed files. */
+export type SearchIn = "commit" | "file";
+
 export interface FileChange {
   path: string;
   oldPath: string | null;
@@ -154,6 +189,8 @@ export const api = {
   scan: () => invoke<Repo[]>("scan_repos"),
   summary: (path: string) => invoke<Summary>("repo_summary", { path }),
   log: (path: string, skip: number, limit: number) => invoke<Commit[]>("repo_log", { path, skip, limit }),
+  search: (path: string, text: string, within: SearchIn, skip: number, limit: number) =>
+    invoke<Commit[]>("search_log", { path, text, within, skip, limit }),
   files: (path: string, sha: string) => invoke<FileChange[]>("commit_files", { path, sha }),
   diff: (path: string, sha: string, file: FileChange) =>
     invoke<{ text: string; truncated: boolean }>("commit_diff", {
@@ -173,6 +210,22 @@ export const api = {
   commit: (path: string, message: string, amend: boolean) => invoke<void>("commit", { path, message, amend }),
   pull: (path: string, merge: boolean) => invoke<void>("pull", { path, merge }),
   push: (path: string) => invoke<void>("push", { path }),
+  branches: (path: string) => invoke<Branch[]>("list_branches", { path }),
+  /** Creates it and switches to it. `stash` puts uncommitted work aside first. */
+  createBranch: (path: string, name: string, start: string | null, stash: boolean) =>
+    invoke<void>("create_branch", { path, name, start, stash }),
+  switchBranch: (path: string, name: string, remote: boolean, stash: boolean) =>
+    invoke<void>("switch_branch", { path, name, remote, stash }),
+  renameBranch: (path: string, name: string, newName: string) =>
+    invoke<void>("rename_branch", { path, name, newName }),
+  deleteBranch: (path: string, name: string, force: boolean) =>
+    invoke<DeletedBranch>("delete_branch", { path, name, force }),
+  restoreBranch: (path: string, deleted: DeletedBranch) => invoke<void>("restore_branch", { path, deleted }),
+  stashes: (path: string) => invoke<Stash[]>("list_stashes", { path }),
+  saveStash: (path: string, note: string) => invoke<void>("save_stash", { path, note }),
+  applyStash: (path: string, sha: string, remove: boolean) => invoke<void>("apply_stash", { path, sha, remove }),
+  dropStash: (path: string, sha: string) => invoke<Stash>("drop_stash", { path, sha }),
+  restoreStash: (path: string, { sha, message }: Stash) => invoke<void>("restore_stash", { path, sha, message }),
   fetch: (path: string) => invoke<void>("fetch_repo", { path }),
 
   issues: (link: Link, state: StateFilter, page: number) =>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, type AppError, type Area, asError, type Change, type ChangeDiff, type Changes as ChangeLists, type Summary,
+  api, type AppError, type Area, asError, type Change, type ChangeDiff, type Changes as ChangeLists, type Stash, type Summary,
 } from "./api";
 import { type Key, useText } from "./i18n";
-import { ErrorNote, Icon } from "./ui";
+import { StashForm, StashList, StashView } from "./Stash";
+import { ErrorNote, Icon, Note } from "./ui";
 
 const MAX_FILES = 1000;
 const MAX_LINES = 5000;
@@ -32,6 +33,10 @@ export function Changes({ path, version, summary, onChanged }: Props) {
   const { t } = useText();
   const [lists, setLists] = useState<ChangeLists | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [stashes, setStashes] = useState<Stash[]>([]);
+  const [pickedStash, setPickedStash] = useState<string | null>(null);
+  const [dropped, setDropped] = useState<Stash | null>(null);
+  const [stashing, setStashing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   // Rises with each reload, also when the lists look the same but a file's content changed.
@@ -42,12 +47,13 @@ export function Changes({ path, version, summary, onChanged }: Props) {
   const load = useCallback(async () => {
     const id = ++latest.current;
     try {
-      const next = await api.changes(path);
+      const [next, stashed] = await Promise.all([api.changes(path), api.stashes(path)]);
       if (id !== latest.current) return;
       const before = shown.current;
       shown.current = next;
       setPicked((p) => follow(p, before, next));
       setLists(next);
+      setStashes(stashed);
       setRound((r) => r + 1);
     } catch (e) {
       if (id === latest.current) setError(asError(e));
@@ -58,6 +64,7 @@ export function Changes({ path, version, summary, onChanged }: Props) {
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
+    setDropped(null);
     try {
       await work();
     } catch (e) {
@@ -73,7 +80,14 @@ export function Changes({ path, version, summary, onChanged }: Props) {
     return act(() => (side === "staged" ? api.unstage(path, files) : api.stage(path, files)));
   };
 
+  /** Also refreshes the counts outside, even if only a part went through. */
+  const actOnStash = (work: () => Promise<unknown>) => act(() => work().finally(onChanged));
+
   if (!lists) return error ? <ErrorNote error={error} onRetry={() => void load()} /> : null;
+  const stash = stashes.find((s) => s.sha === pickedStash);
+  const changed = [...lists.unstaged, ...lists.staged];
+  const canStash =
+    changed.length > 0 && summary.lastCommitAt !== null && changed.every((c) => c.kind !== "conflicted");
   const current = picked && lists[picked.side].find((c) => c.path === picked.path);
 
   return (
@@ -84,12 +98,32 @@ export function Changes({ path, version, summary, onChanged }: Props) {
             key={side}
             side={side}
             changes={lists[side]}
-            picked={picked?.side === side ? picked.path : null}
+            picked={!stash && picked?.side === side ? picked.path : null}
             busy={busy}
-            onPick={(file) => setPicked({ side, path: file })}
+            onPick={(file) => {
+              setPickedStash(null);
+              setPicked({ side, path: file });
+            }}
             onMove={(changes) => void move(side, changes)}
-          />
+          >
+            {side === "unstaged" && canStash && !stashing && (
+              <button className="link" disabled={busy} onClick={() => setStashing(true)}>
+                {t("stashVerb")}
+              </button>
+            )}
+          </FileList>
         ))}
+        {stashes.length > 0 && <StashList stashes={stashes} picked={stash?.sha ?? null} onPick={setPickedStash} />}
+        {stashing && canStash && (
+          <StashForm
+            busy={busy}
+            onCancel={() => setStashing(false)}
+            onSave={(note) => {
+              setStashing(false);
+              void actOnStash(() => api.saveStash(path, note));
+            }}
+          />
+        )}
         <CommitBox
           key={path}
           path={path}
@@ -107,7 +141,25 @@ export function Changes({ path, version, summary, onChanged }: Props) {
       </div>
       <div className="change-view">
         {error && <ErrorNote error={error} />}
-        {current && picked ? (
+        {dropped && (
+          <Note text={t("stashDropped", { note: dropped.note })}>
+            <button disabled={busy} onClick={() => void act(() => api.restoreStash(path, dropped))}>
+              {t("undo")}
+            </button>
+          </Note>
+        )}
+        {stash ? (
+          <StashView
+            key={stash.sha}
+            path={path}
+            stash={stash}
+            busy={busy}
+            onApply={(remove) =>
+              void actOnStash(() => api.applyStash(path, stash.sha, remove).then(() => setPickedStash(null)))
+            }
+            onDrop={() => void act(() => api.dropStash(path, stash.sha)).then(() => setDropped(stash))}
+          />
+        ) : current && picked ? (
           <ChangeView
             key={picked.side + picked.path}
             path={path}
@@ -147,13 +199,14 @@ interface ListProps {
   busy: boolean;
   onPick: (path: string) => void;
   onMove: (changes: Change[]) => void;
+  children?: React.ReactNode;
 }
 
 const LETTERS: Record<Change["kind"], string> = {
   added: "A", untracked: "A", modified: "M", deleted: "D", renamed: "R", conflicted: "!",
 };
 
-function FileList({ side, changes, picked, busy, onPick, onMove }: ListProps) {
+function FileList({ side, changes, picked, busy, onPick, onMove, children }: ListProps) {
   const { t } = useText();
   const verb = t(side === "staged" ? "unstage" : "stage");
   // Adding a conflicted file declares it solved, so that is only ever done one by one.
@@ -164,6 +217,7 @@ function FileList({ side, changes, picked, busy, onPick, onMove }: ListProps) {
         <h2>
           {t(side)} <span className="quiet">{changes.length}</span>
         </h2>
+        {children}
         {all.length > 0 && (
           <button className="link" disabled={busy} onClick={() => onMove(all)}>
             {t(side === "staged" ? "unstageAll" : "stageAll")}

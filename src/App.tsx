@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { version } from "../package.json";
-import { api, type AppError, asError, type Config, type Repo, type Summary } from "./api";
+import { api, type AppError, asError, type Commit, type Config, type Repo, type Summary } from "./api";
+import { Branches } from "./Branches";
 import { Changes } from "./Changes";
 import { History } from "./History";
 import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
@@ -293,6 +294,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
   // Unfinished work is the likeliest reason to open a repository that has some.
   const [tab, setTab] = useState<Tab>(summary?.changed ? "changes" : "history");
   const [working, setWorking] = useState(false);
+  const [branches, setBranches] = useState<{ start: Commit | null } | null>(null);
   const [error, setError] = useState<AppError | null>(null);
 
   // Each refresh returns a new object; keep the old one so open lists do not reload.
@@ -325,10 +327,15 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
         <h1 data-tauri-drag-region>{repo.name}</h1>
         {summary && (
           <p data-tauri-drag-region>
-            <span className="branch">
+            <button
+              className="branch"
+              onClick={() => setBranches({ start: null })}
+              aria-label={`${t("branches")}: ${summary.branch ?? t("detached")}`}
+              title={t("branchesHelp")}
+            >
               <Icon name="branch" />
-              {summary.branch ?? t("detached")}
-            </span>
+              <span>{summary.branch ?? t("detached")}</span>
+            </button>
             {summary.conflicted > 0 && <span className="conflict">{t("conflicts", { n: summary.conflicted })}</span>}
           </p>
         )}
@@ -392,7 +399,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
       {tab === "changes" ? (
         summary && <Changes path={repo.path} version={version} summary={summary} onChanged={onChanged} />
       ) : tab === "history" ? (
-        <History path={repo.path} version={version} />
+        <History path={repo.path} version={version} onBranch={(start) => setBranches({ start })} />
       ) : link ? (
         tab === "issues" ? <Issues link={link} /> : <Pulls link={link} />
       ) : (
@@ -406,6 +413,9 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
             )}
           </div>
         )
+      )}
+      {branches && (
+        <Branches path={repo.path} start={branches.start} onChanged={onChanged} onClose={() => setBranches(null)} />
       )}
     </>
   );
