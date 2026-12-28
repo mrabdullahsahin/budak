@@ -1,2 +1,64 @@
-# budak
-Open-source desktop client for all your repos: commit graph, issues and pull requests in one place.
+# Budak
+
+A free, source-available desktop client for all your repositories: commit graph, issues and pull requests in one place. Works with **GitHub**, **GitHub Enterprise**, **GitLab.com** and **GitLab on your own server**, on Windows, macOS and Linux.
+
+*Budak* is Turkish for the point on a tree where a branch begins.
+
+![Budak showing the commit graph of a repository](docs/screenshot.png)
+
+> **Early version.** Budak reads your local repositories but does not commit, merge or push yet. See the [roadmap](ROADMAP.md).
+
+## What it does today
+
+- Finds every repository inside the folders you choose and shows branch, last commit, uncommitted changes, and commits ahead or behind
+- Draws the commit graph across all branches and tags, with the files and diff of each commit
+- Lists, opens, closes, reopens and comments on issues
+- Lists pull requests and merge requests
+- Fetches from all remotes with your existing Git credentials
+- Interface in English and Turkish, light and dark
+
+## Install
+
+Download the file for your system from [Releases](https://github.com/mrabdullahsahin/budak/releases). [Git](https://git-scm.com/downloads) must be installed.
+
+| System | File |
+| --- | --- |
+| Windows 10 and 11 | `.exe` |
+| macOS 11 or later (Intel and Apple silicon) | `.dmg` |
+| Linux | `.AppImage`, `.deb` or `.rpm` |
+
+The builds are not signed with a paid certificate yet, so the system warns you the first time:
+
+- **Windows:** choose *More info*, then *Run anyway*.
+- **macOS:** try to open it once, then go to *System Settings → Privacy & Security* and choose *Open Anyway*.
+
+## Connect an account
+
+The commit graph works without an account. For issues and requests, open *Settings* and add a token:
+
+| Service | Token |
+| --- | --- |
+| GitHub | Fine-grained token with *Issues: read and write* and *Pull requests: read* |
+| GitLab | Personal access token with the `api` scope |
+
+For a company server, replace the server address with your own, such as `https://gitlab.example.com`. Certificates trusted by your system are accepted, including internal ones.
+
+Tokens are stored in the system's password store (Keychain, Credential Manager or Secret Service), never in a file, and are sent only to the server they belong to. Budak has no server of its own and collects no data.
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 22 or later, [Rust](https://rustup.rs), and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+
+```sh
+npm install
+npm run tauri dev     # run with live reload
+npm run tauri build   # create an installer
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the code layout, tests and branches.
+
+## License
+
+[PolyForm Shield 1.0.0](LICENSE.md). In short: use Budak anywhere, including at work, and change and share it freely, but do not offer it, or a product built from it, in competition with Budak. The license text is what counts, not this summary.
+
+This is not an open source license as defined by the OSI, because it limits competing products.
