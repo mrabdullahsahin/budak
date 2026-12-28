@@ -11,7 +11,13 @@
   },
   "app": {
     "windows": [
-      { "title": "Budak", "width": 1240, "height": 800, "minWidth": 860, "minHeight": 520 }
+      {
+        "title": "Budak",
+        "width": 1240,
+        "height": 800,
+        "minWidth": 860,
+        "minHeight": 520
+      }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
@@ -19,12 +25,44 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "app", "deb", "rpm", "appimage"],
+    "targets": [
+      "nsis",
+      "dmg",
+      "app",
+      "deb",
+      "rpm",
+      "appimage"
+    ],
     "category": "DeveloperTool",
     "shortDescription": "Desktop client for all your repositories",
     "copyright": "Copyright (c) 2026 Abdullah Sahin",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": { "signingIdentity": "-", "minimumSystemVersion": "11.0" },
-    "linux": { "deb": { "depends": ["git"] }, "rpm": { "depends": ["git"] } }
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "git"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "git"
+        ]
+      }
+    },
+    "resources": {
+      "../LICENSE.md": "legal/LICENSE.md",
+      "../NOTICE": "legal/NOTICE",
+      "../THIRD_PARTY_NOTICES.md": "legal/THIRD_PARTY_NOTICES.md"
+    }
   }
 }
