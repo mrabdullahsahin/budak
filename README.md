@@ -57,6 +57,8 @@ npm run tauri dev     # run with live reload
 npm run tauri build   # create an installer
 ```
 
+Or, with `make`: `make dev` and `make build`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the code layout, tests and branches.
 
 ## License

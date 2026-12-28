@@ -29,6 +29,12 @@ Two rules keep users safe: tokens never reach the interface or a file, and value
 ## Checks
 
 ```sh
+make check
+```
+
+`make` lists the other commands. Without `make`, for example on Windows, run the steps directly:
+
+```sh
 npm run build && npm test
 cd src-tauri
 cargo fmt --check
@@ -38,9 +44,9 @@ cargo test
 
 ## Releasing
 
-1. On `develop`, set the version in `package.json` and `src-tauri/Cargo.toml`, and update `CHANGELOG.md`. If dependencies changed, run `npm run notices`.
+1. On `develop`, run `make version V=0.2.0` and update `CHANGELOG.md`. If dependencies changed, run `make notices`.
 2. Merge `develop` into `main`.
-3. Tag and push: `git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0`.
+3. Push `main`, wait for CI to pass, then run `make release` on it. This tags the version and pushes the tag.
 4. The *Release* workflow builds the installers into a draft release. Try them, then publish the draft on GitHub.
 
 ## License of contributions
