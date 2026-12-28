@@ -47,8 +47,8 @@ icons: node_modules ## Recreate the app icons from docs/icon.svg
 	npm run tauri icon docs/icon.svg
 	rm -rf src-tauri/icons/android src-tauri/icons/ios src-tauri/icons/Square*.png src-tauri/icons/StoreLogo.png src-tauri/icons/64x64.png src-tauri/icons/icon.png
 
-site: ## Build the website and show it at http://localhost:4000/budak/
-	node site/build.mjs
+site: node_modules ## Build the website and show it at http://localhost:4000/budak/
+	npm run site
 	node site/serve.mjs
 
 version: ## Set the version: make version V=0.2.0
