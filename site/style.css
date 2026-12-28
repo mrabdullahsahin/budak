@@ -37,6 +37,8 @@ ul, ol { padding-left: 1.2em; }
 li + li { margin-top: 0.5rem; }
 a { color: var(--accent); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
 @media (hover: hover) and (pointer: fine) { a:hover { text-decoration-thickness: 2px; } }
+pre { max-width: 62ch; margin: 0.8rem 0 0; padding: 0.8rem 1rem; overflow-x: auto; border-radius: 6px; background: var(--raised); }
+pre code { padding: 0; background: none; overflow-wrap: normal; }
 code { font: 0.88em ui-monospace, "SF Mono", Consolas, monospace; background: var(--raised); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 ::selection { background: var(--accent); color: var(--on-accent); }
@@ -90,6 +92,9 @@ section.end::after { content: ""; position: absolute; left: calc(-1 * var(--gutt
 }
 /* Three bars that move while the name is spoken. */
 [data-say].button::before { content: ""; width: 18px; height: 16px; background: linear-gradient(currentColor 0 0) 0 50% / 3px 40%, linear-gradient(currentColor 0 0) 50% 50% / 3px 100%, linear-gradient(currentColor 0 0) 100% 50% / 3px 60%; background-repeat: no-repeat; }
+.button small { font-size: 0.85em; font-weight: 400; }
+.started { min-height: 1.55em; margin-top: 0.8rem; color: var(--accent); font-weight: 600; }
+section:target h2 { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 0.18em; }
 [hidden] { display: none; }
 .note { font-size: 0.94rem; color: var(--muted); }
 

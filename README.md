@@ -21,13 +21,13 @@ A free, source-available desktop client for all your repositories: commit graph,
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/mrabdullahsahin/budak/releases). [Git](https://git-scm.com/downloads) must be installed.
+Get Budak from the [download page](https://mrabdullahsahin.github.io/budak/download/), or take the file for your system from [Releases](https://github.com/mrabdullahsahin/budak/releases). [Git](https://git-scm.com/downloads) must be installed.
 
 | System | File |
 | --- | --- |
-| Windows 10 and 11 | `.exe` |
-| macOS 11 or later (Intel and Apple silicon) | `.dmg` |
-| Linux | `.AppImage`, `.deb` or `.rpm` |
+| Windows 10 and 11 | `Budak-Windows.exe` |
+| macOS 11 or later (Intel and Apple silicon) | `Budak-macOS.dmg` |
+| Linux | `Budak-Linux`, as `.AppImage`, `.deb` or `.rpm` |
 
 The builds are not signed with a paid certificate yet, so the system warns you the first time:
 

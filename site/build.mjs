@@ -11,6 +11,8 @@ const site = (process.env.SITE_URL ?? "https://mrabdullahsahin.github.io/budak")
 const basePath = new URL(site).pathname.replace(/\/$/, "");
 const repo = "https://github.com/mrabdullahsahin/budak";
 const { version } = JSON.parse(readFileSync(join(root, "../package.json"), "utf8"));
+/** The latest published version as `{ tag, files: [{ name, size }] }`, or null before the first one. */
+const release = process.env.RELEASE ? JSON.parse(process.env.RELEASE) : null;
 const updated = "2026-12-28";
 
 const text = {
@@ -18,7 +20,11 @@ const text = {
     skip: "Skip to content", menu: "Main", features: "Features", compare: "Compare", gitlab: "Self-hosted GitLab",
     changelog: "Changelog", brand: "Brand", press: "Press", privacyPage: "Privacy",
     demo: "Try it in this page", demoTitle: "Budak with sample data",
-    download: "Download", source: "Source code", other: "Türkçe", privacy: "This site sets no cookies and collects no data.",
+    download: "Download", source: "Source code", other: "Türkçe",
+    downloadBudak: "Download Budak", downloadFor: { windows: "Download for Windows", macos: "Download for macOS" },
+    getFile: { exe: "Download for Windows", dmg: "Download for macOS", AppImage: "Download AppImage", deb: "Download .deb", rpm: "Download .rpm" },
+    soon: "Not published yet", notice: "Version {v} is being prepared, and the files will appear here once it is published. Until then you can <a href=\"{repo}#build-from-source\">build Budak from source</a>.",
+    latest: "The latest version is {v}.", started: "Your download has started. If it did not, press the button again.", privacy: "This site sets no cookies and collects no data.",
     license: "Free to use under PolyForm Shield", roadmap: "Roadmap", security: "Report a security problem", footer: "More",
     names: "Git, GitHub, GitLab and other product names belong to their owners. Budak is independent of them.",
   },
@@ -26,7 +32,11 @@ const text = {
     skip: "İçeriğe geç", menu: "Ana menü", features: "Özellikler", compare: "Karşılaştırma", gitlab: "Kendi GitLab sunucun",
     changelog: "Sürüm notları", brand: "Marka", press: "Basın", privacyPage: "Gizlilik",
     demo: "Bu sayfada dene", demoTitle: "Örnek verilerle Budak",
-    download: "İndir", source: "Kaynak kodu", other: "English", privacy: "Bu site çerez kullanmaz, veri toplamaz.",
+    download: "İndir", source: "Kaynak kodu", other: "English",
+    downloadBudak: "Budak'ı indir", downloadFor: { windows: "Windows için indir", macos: "macOS için indir" },
+    getFile: { exe: "Windows için indir", dmg: "macOS için indir", AppImage: "AppImage indir", deb: ".deb indir", rpm: ".rpm indir" },
+    soon: "Henüz yayınlanmadı", notice: "{v} sürümü hazırlanıyor; yayınlanınca dosyalar burada görünecek. O zamana kadar <a href=\"{repo}#build-from-source\">kaynak koddan derleyebilirsin</a>.",
+    latest: "En son sürüm {v}.", started: "İndirme başladı. Başlamadıysa düğmeye tekrar bas.", privacy: "Bu site çerez kullanmaz, veri toplamaz.",
     license: "PolyForm Shield lisansıyla ücretsiz", roadmap: "Yol haritası", security: "Güvenlik açığı bildir", footer: "Diğer",
     names: "Git, GitHub, GitLab ve diğer ürün adları sahiplerine aittir. Budak onlardan bağımsızdır.",
   },
@@ -35,6 +45,7 @@ const text = {
 /** The same page in both languages. */
 const pages = [
   { id: "home", en: "", tr: "tr/" },
+  { id: "download", en: "download/", tr: "tr/indir/" },
   { id: "compare", en: "compare/", tr: "tr/karsilastirma/" },
   { id: "gitlab", en: "self-hosted-gitlab/", tr: "tr/kendi-gitlab-sunucun/" },
   { id: "changelog", en: "changelog/", tr: "tr/surum-notlari/" },
@@ -93,6 +104,32 @@ ${body}
 </tbody></table></div>`;
 }
 
+const files = { windows: ["exe"], macos: ["dmg"], linux: ["AppImage", "deb", "rpm"] };
+const systems = { windows: "Windows", macos: "macOS", linux: "Linux" };
+
+/** Download buttons of one system. The names must match .github/workflows/release.yml. */
+function downloads(lang, system) {
+  const t = text[lang];
+  if (!release) return `<p class="note">${t.soon}</p>`;
+  const buttons = files[system].map((ext) => {
+    const name = `Budak-${systems[system]}.${ext}`;
+    const file = release.files.find((f) => f.name === name);
+    if (!file) throw new Error(`${name} is missing from release ${release.tag}`);
+    const size = (file.size / 1e6).toLocaleString(lang, { maximumFractionDigits: file.size < 1e7 ? 1 : 0 });
+    // This address always leads to the newest published version.
+    return `<a class="button${system === "linux" ? " outline" : ""}" href="${repo}/releases/latest/download/${name}">${t.getFile[ext]} <small>${size} MB</small></a>`;
+  });
+  return `<p class="actions">${buttons.join("\n")}</p>
+<p class="started" role="status" data-text="${t.started}"></p>`;
+}
+
+/** Leads to the download page. site.js names the visitor's system on it and starts the right file there. */
+function downloadButton(lang) {
+  const t = text[lang];
+  const labels = release ? ` data-windows="${t.downloadFor.windows}" data-macos="${t.downloadFor.macos}"` : "";
+  return `<a class="button" href="${basePath}/${pathOf("download", lang)}"${labels}>${t.downloadBudak}</a>`;
+}
+
 function structuredData(page, lang, meta, html, url) {
   const app = {
     "@type": "SoftwareApplication",
@@ -103,7 +140,7 @@ function structuredData(page, lang, meta, html, url) {
     operatingSystem: "Windows 10, macOS 11, Linux",
     softwareVersion: version,
     url: `${site}/`,
-    downloadUrl: `${repo}/releases`,
+    downloadUrl: `${site}/${pathOf("download", lang)}`,
     license: "https://polyformproject.org/licenses/shield/1.0.0",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     author: { "@type": "Person", name: "Abdullah Sahin", url: "https://github.com/mrabdullahsahin" },
@@ -135,6 +172,9 @@ function render(page, lang) {
   const html = source
     .replace(/\{\{shot (\w+) "(.*?)"\}\}/g, (_, name, alt) => shot(lang, name, alt))
     .replace(/\{\{comparison( short)?\}\}/g, (_, short) => comparison(lang, short))
+    .replace(/\{\{downloads (\w+)\}\}/g, (_, system) => downloads(lang, system))
+    .replaceAll("{{download button}}", downloadButton(lang))
+    .replaceAll("{{release}}", (release ? t.latest : t.notice).replace("{v}", release?.tag.replace(/^v/, "") ?? version).replace("{repo}", repo))
     .replace(/\{\{link (\w+)\}\}/g, (_, id) => link(id))
     .replaceAll("{{repo}}", repo)
     .replaceAll("{{base}}", basePath);
@@ -176,6 +216,7 @@ function render(page, lang) {
 <header class="top">
 <a class="home-link" href="${link("home")}"><img src="${basePath}/assets/icon.svg" width="28" height="28" alt="">Budak</a>
 <nav aria-label="${t.menu}">
+<a href="${link("download")}"${current("download")}>${t.download}</a>
 <a href="${link("compare")}"${current("compare")}>${t.compare}</a>
 <a href="${link("gitlab")}"${current("gitlab")}>${t.gitlab}</a>
 <a href="${link("changelog")}"${current("changelog")}>${t.changelog}</a>
@@ -188,7 +229,7 @@ ${html}
 </main>
 <footer>
 <nav aria-label="${t.footer}">
-<a href="${repo}/releases">${t.download}</a>
+<a href="${link("download")}"${current("download")}>${t.download}</a>
 <a href="${repo}">${t.source}</a>
 <a href="${repo}/blob/main/ROADMAP.md">${t.roadmap}</a>
 <a href="${repo}/blob/main/LICENSE.md">${t.license}</a>

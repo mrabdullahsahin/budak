@@ -21,13 +21,13 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 
 ## Kurulum
 
-Sistemine uygun dosyayı [Releases](https://github.com/mrabdullahsahin/budak/releases) sayfasından indir. Bilgisayarında [Git](https://git-scm.com/downloads) kurulu olmalı.
+Budak'ı [indirme sayfasından](https://mrabdullahsahin.github.io/budak/tr/indir/) al ya da sistemine uygun dosyayı [Releases](https://github.com/mrabdullahsahin/budak/releases) sayfasından seç. Bilgisayarında [Git](https://git-scm.com/downloads) kurulu olmalı.
 
 | Sistem | Dosya |
 | --- | --- |
-| Windows 10 ve 11 | `.exe` |
-| macOS 11 ve sonrası (Intel ve Apple silicon) | `.dmg` |
-| Linux | `.AppImage`, `.deb` veya `.rpm` |
+| Windows 10 ve 11 | `Budak-Windows.exe` |
+| macOS 11 ve sonrası (Intel ve Apple silicon) | `Budak-macOS.dmg` |
+| Linux | `Budak-Linux`; `.AppImage`, `.deb` veya `.rpm` |
 
 Paketler henüz ücretli bir sertifikayla imzalı değil, bu yüzden sistem ilk açılışta uyarır:
 

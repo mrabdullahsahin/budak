@@ -76,3 +76,26 @@ if (frame) {
     wide.removeEventListener("change", update);
   });
 }
+
+// Download buttons name the visitor's system. The file itself starts on the download page,
+// next to the steps for opening it the first time.
+const agent = navigator.userAgent;
+const phone = /Android|iPhone|iPad/.test(agent) || (agent.includes("Mac OS") && navigator.maxTouchPoints > 1);
+const system = phone ? null : agent.includes("Windows") ? "windows" : agent.includes("Mac OS") ? "macos" : null;
+for (const button of document.querySelectorAll("[data-windows]")) {
+  if (!system) break;
+  button.textContent = button.dataset[system];
+  button.hash = system;
+  button.addEventListener("click", () => sessionStorage.setItem("download", system));
+}
+for (const link of document.querySelectorAll("main.download .button")) {
+  link.addEventListener("click", () => {
+    const status = link.closest("section").querySelector(".started");
+    status.textContent = status.dataset.text;
+  });
+}
+const wanted = sessionStorage.getItem("download");
+if (wanted && document.querySelector("main.download")) {
+  sessionStorage.removeItem("download"); // so that reloading does not download again
+  document.querySelector(`#${CSS.escape(wanted)} .button`)?.click();
+}
