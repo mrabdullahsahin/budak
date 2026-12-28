@@ -58,9 +58,26 @@ test("addresses", () => {
   expect(webAddress("../wiki/x", BASE)).toBe("https://github.com/a/b/wiki/x");
   expect(webAddress("https://x.y/?a=1&amp;b=2", BASE)).toBe("https://x.y/?a=1&b=2");
   expect(webAddress("/up", "")).toBeNull();
+  const gitlab = "https://git.example.com/sub/g/p/-/issues/1";
+  expect(webAddress("/uploads/abc/i.png", gitlab)).toBe("https://git.example.com/sub/g/p/uploads/abc/i.png");
+  expect(webAddress("/other", gitlab)).toBe("https://git.example.com/other");
   for (const bad of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java&#115;cript:alert(1)", "file:///x", "mailto:a@b.c", "\u0001javascript:x"]) {
     expect(webAddress(bad, BASE), bad).toBeNull();
   }
+});
+
+test("a badge is one link", async () => {
+  const at = await html("[![Build](https://x.y/b.svg)](https://x.y/ci)");
+  expect([...at.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://x.y/ci"]);
+  expect(at.textContent).toBe("Image: Build");
+});
+
+test("long broken HTML does not keep the app busy", async () => {
+  const start = performance.now();
+  await html("<div\n" + "<a".repeat(120_000));
+  await html("<div\n" + "<img ".repeat(15_000));
+  await html("<div\n" + "<!--".repeat(20_000));
+  expect(performance.now() - start).toBeLessThan(1500);
 });
 
 test("deep nesting and broken input do not crash", async () => {

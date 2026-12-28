@@ -15,12 +15,22 @@ export function CheckIcon({ state }: { state: CheckState }) {
   );
 }
 
+/** Results that are not final, and servers that were not reached, are asked again. */
+const AGAIN = 30_000;
 const ORDER: CheckState[] = ["failure", "pending", "success", "skipped"];
 
 export const overall = (checks: Check[]) => ORDER.find((s) => checks.some((c) => c.state === s)) ?? null;
 
 /** What CI says about one commit. `optional` hides it if the server has nothing to say or refuses. */
-export function Checks({ link, sha, optional }: { link: Link; sha: string; optional?: boolean }) {
+interface Props {
+  link: Link;
+  sha: string;
+  optional?: boolean;
+  /** The result as a whole, for when the single ones cannot be read. */
+  result?: Check | null;
+}
+
+export function Checks({ link, sha, optional, result = null }: Props) {
   const { t } = useText();
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -32,11 +42,18 @@ export function Checks({ link, sha, optional }: { link: Link; sha: string; optio
         const found = await api.checks(link, sha);
         if (!current) return;
         setChecks(found);
-        if (overall(found) === "pending") timer = window.setTimeout(() => void load(), 30_000);
+        setError(null);
+        if (overall(found) === "pending") timer = window.setTimeout(() => void load(), AGAIN);
       } catch (e) {
-        if (current) setError(asError(e));
+        if (!current) return;
+        const error = asError(e);
+        setError(error);
+        if (error.kind === "network") timer = window.setTimeout(() => void load(), AGAIN);
       }
     };
+    // What another commit got says nothing about this one.
+    setChecks(null);
+    setError(null);
     void load();
     return () => {
       current = false;
@@ -45,15 +62,21 @@ export function Checks({ link, sha, optional }: { link: Link; sha: string; optio
   }, [link, sha]);
 
   if (optional && !checks?.length) return null;
-  if (error) return <p className="quiet">{t(error.kind === "network" ? "err_network" : "checksHidden")}</p>;
+  if (result && (error ? error.kind !== "network" : checks?.length === 0)) return <List checks={[result]} open />;
+  if (error && !checks) return <p className="quiet">{t(error.kind === "network" ? "err_network" : "checksHidden")}</p>;
   if (!checks) return <p className="quiet">{t("loading")}</p>;
-  const state = overall(checks);
-  if (!state) return <p className="quiet">{t("noChecks")}</p>;
+  if (!checks.length) return <p className="quiet">{t("noChecks")}</p>;
+  // What failed is what people look for, so it is open from the start.
+  return <List checks={checks} open={overall(checks) === "failure" && !optional} />;
+}
+
+function List({ checks, open }: { checks: Check[]; open: boolean }) {
+  const { t } = useText();
+  const state = overall(checks)!;
   const sorted = [...checks].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
   const good = checks.filter((c) => c.state === "success").length;
   return (
-    // What failed is what people look for, so it is open from the start.
-    <details className="checks" open={state === "failure" && !optional}>
+    <details className="checks" open={open}>
       <summary>
         <CheckIcon state={state} /> {t("checksPassed", { n: good, all: checks.length })}
       </summary>

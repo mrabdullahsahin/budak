@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AppError, asError, type Comment, type Issue, type Link, type StateFilter } from "./api";
 import { ago, useText } from "./i18n";
 import { Markdown } from "./Markdown";
@@ -150,6 +150,9 @@ function IssueDetail({ link, issue, onBack, onChange }: DetailProps) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  // Two changes can be on their way at once; the later answer must not undo the earlier one.
+  const latest = useRef(issue);
+  latest.current = issue;
   const comments = usePages<Comment>(
     useCallback((page: number) => api.comments(link, issue.number, page), [link, issue.number]),
   );
@@ -169,7 +172,8 @@ function IssueDetail({ link, issue, onBack, onChange }: DetailProps) {
     act(async () => {
       const changed = await api.setIssueOpen(link, issue.number, !issue.open);
       // GitLab leaves label colours out of this answer.
-      onChange({ ...changed, labels: issue.labels });
+      const { labels, assignees, milestone } = latest.current;
+      onChange({ ...changed, labels, assignees, milestone });
     });
 
   const send = (e: React.FormEvent) => {
@@ -194,7 +198,7 @@ function IssueDetail({ link, issue, onBack, onChange }: DetailProps) {
         <span className={`state state-${issue.open ? "open" : "closed"}`}>{t(issue.open ? "open" : "closed")}</span>
         {issue.author}, {ago(issue.createdAt, language)}
       </p>
-      <Meta link={link} number={issue.number} pull={false} value={issue} onChange={(meta) => onChange({ ...issue, ...meta })} />
+      <Meta link={link} number={issue.number} pull={false} value={issue} onChange={(meta) => onChange({ ...latest.current, ...meta })} />
       {issue.body ? (
         <Markdown text={issue.body} base={issue.url} />
       ) : (

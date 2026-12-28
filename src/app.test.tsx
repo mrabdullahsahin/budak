@@ -425,6 +425,93 @@ test("drafts, own requests and missing rights leave out what is not possible", a
   expect(shown(".review > p")).toEqual(["The token cannot read CI results."]);
 });
 
+/** Changes what the server says about a request from now on. */
+function alter(change: (name: string, answer: unknown) => unknown) {
+  const real = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => change(name, await real(name, args, options));
+}
+
+test("new commits are never merged unseen", async () => {
+  await open();
+  const fresh = "f".repeat(40);
+  let pushed = false;
+  alter((name, answer) => {
+    if (name === "get_pull") {
+      return pushed ? { ...(answer as object), headSha: fresh, merge: "ready" } : { ...(answer as object), merge: "checking" };
+    }
+    if (name === "pull_files" && pushed) {
+      return [{ path: "new.py", oldPath: null, added: 1, removed: 0, tooLarge: false, patch: "@@ -0,0 +1 @@\n+new" }];
+    }
+    return answer;
+  });
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  pushed = true;
+  await wait(2200);
+  // The files follow the version that would be merged.
+  await click("Files 1", "[role=tab]");
+  expect(shown(".files .path")).toEqual(["new.py"]);
+  await click("Conversation", "[role=tab]");
+  await click("Merge", ".merge-box .primary");
+  await click("Merge now");
+  expect(sent("merge_pull")[0]!.head).toBe(fresh);
+});
+
+test("comments that were started stay with their line", async () => {
+  await open();
+  await openPull("Export reports");
+  await click("Files 2", "[role=tab]");
+  await click("Comment on line 4", ".gutter");
+  await type(".line-notes textarea", "half");
+  await click("docs/reports.md", ".files button");
+  await click("src/reports.py", ".files button");
+  expect(document.querySelector<HTMLTextAreaElement>(".line-notes textarea")!.value).toBe("half");
+  // Sending fails, and the page comes back with a line inserted above.
+  alter((name, answer) =>
+    name === "pull_files"
+      ? (answer as { patch: string }[]).map((f, i) => (i ? f : { ...f, patch: f.patch.replace("+    return rows()", "+    # new\n+    return rows()") }))
+      : answer,
+  );
+  intercept((name) => (name === "add_note" ? refuse("network") : undefined));
+  await enter(".line-notes textarea");
+  expect(all(".line-notes textarea"), "it must not slip to another line").toHaveLength(0);
+  expect(shown(".note p").join()).toContain("half");
+});
+
+test("a slow label change does not bring an old state back", async () => {
+  await open();
+  await openPull("Export reports");
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  const real = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => {
+    const answer = await real(name, args, options);
+    if (name === "edit_item") await held;
+    return answer;
+  };
+  await click("Change: Labels");
+  await click("Save");
+  await click("Merge", ".merge-box .primary");
+  await click("Merge now");
+  expect(shown(".pull .state")[0]).toBe("Merged");
+  await act(async () => release());
+  await wait();
+  expect(shown(".pull .state")[0]).toBe("Merged");
+});
+
+test("a request from a fork shows the result of its own pipeline", async () => {
+  await open();
+  alter((name, answer) =>
+    name === "get_pull"
+      ? { ...(answer as object), ci: { project: "89", sha: "a".repeat(40), result: { name: "Pipeline", state: "failure", url: null } } }
+      : answer,
+  );
+  const sent = intercept((name) => (name === "list_checks" ? refuse("forbidden") : undefined));
+  await openPull("Export reports");
+  expect(sent("list_checks").at(-1)).toMatchObject({ link: { project: "89" }, sha: "a".repeat(40) });
+  expect(shown(".checks li")).toEqual(["Pipeline"]);
+});
+
 test("asks again while the server is still checking", async () => {
   await open();
   const start = Date.now();
@@ -450,13 +537,15 @@ test("edits labels, people and milestone of an issue", async () => {
   await click("Change: Labels");
   await tick("docs");
   await click("Save");
-  expect(sent("edit_item")[0]).toMatchObject({ number: 48, pull: false, edit: { labels: ["bug", "docs"] } });
+  expect(sent("edit_item")[0]).toMatchObject({ number: 48, pull: false, edit: { labels: { add: ["docs"], remove: [] } } });
   expect(shown(".meta .label")).toEqual(["bug", "docs"]);
   await click("Change: Assigned to");
   await tick("you");
   await tick("elif");
   await click("Save");
-  expect(sent("edit_item")[1]!.edit).toEqual({ assignees: [{ id: 3, login: "elif" }] });
+  expect(sent("edit_item")[1]!.edit).toEqual({
+    assignees: { add: [{ id: 3, login: "elif" }], remove: [{ id: 1, login: "you" }] },
+  });
   await click("Change: Milestone");
   await tick("Later");
   expect(all(".picker input:checked"), "only one milestone at a time").toHaveLength(1);

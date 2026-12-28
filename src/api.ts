@@ -150,10 +150,16 @@ export interface Choices {
   milestones: Milestone[];
 }
 
+/** What to add and remove, because others may have changed the list since it was read. */
+export interface Difference<T> {
+  add: T[];
+  remove: T[];
+}
+
 /** Only what is present gets changed; milestone 0 removes it. */
 export interface Edit {
-  labels?: string[];
-  assignees?: Person[];
+  labels?: Difference<string>;
+  assignees?: Difference<Person>;
   milestone?: number;
 }
 
@@ -234,6 +240,8 @@ export interface PullDetail extends Pull, Edited {
   methods: MergeMethod[];
   canDeleteSource: boolean;
   refs: DiffRefs;
+  /** Where its CI results are; on GitLab, a fork runs its own. */
+  ci: { project: string; sha: string; result: Check | null };
 }
 
 export interface Note {
@@ -253,8 +261,10 @@ export interface FileDiff {
   oldPath: string | null;
   added: number;
   removed: number;
-  /** Null if the file is binary or too large for the server. */
+  /** Null if there is no text to show. */
   patch: string | null;
+  /** There are changes, but too many for the server to send them. */
+  tooLarge: boolean;
 }
 
 /** Where a comment on a line goes. */

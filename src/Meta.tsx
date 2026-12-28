@@ -116,10 +116,14 @@ function picked(field: Field, value: Edited): string[] {
 }
 
 function toEdit(field: Field, ids: string[], choices: Choices, value: Edited): Edit {
-  if (field === "labels") return { labels: ids };
   if (field === "milestone") return { milestone: Number(ids[0] ?? 0) };
+  const before = picked(field, value);
+  const add = ids.filter((id) => !before.includes(id));
+  const remove = before.filter((id) => !ids.includes(id));
+  if (field === "labels") return { labels: { add, remove } };
   const people = [...choices.people, ...value.assignees];
-  return { assignees: ids.map((id) => people.find((p) => p.login === id)!) };
+  const find = (id: string) => people.find((p) => p.login === id)!;
+  return { assignees: { add: add.map(find), remove: remove.map(find) } };
 }
 
 interface PickerProps {

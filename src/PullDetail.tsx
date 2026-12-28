@@ -7,7 +7,7 @@ import { Checks } from "./Checks";
 import { ago, type Key, useText } from "./i18n";
 import { Markdown } from "./Markdown";
 import { Meta } from "./Meta";
-import { parsePatch } from "./patch";
+import { type PatchLine, parsePatch } from "./patch";
 import { ErrorNote, Note, useLogin, WebLink } from "./ui";
 
 interface Props {
@@ -32,6 +32,8 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** The version whose files are shown. */
+  const head = useRef("");
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -42,13 +44,21 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
 
   const load = useCallback(async () => {
     try {
-      const [detail, said, changed] = await Promise.all([
-        api.pull(link, number), api.notes(link, number), api.pullFiles(link, number),
-      ]);
-      if (!alive.current) return;
-      setPull(detail);
-      setNotes(said);
-      setFiles(changed);
+      // What is approved or merged has to be what is shown. If new commits arrive while this
+      // loads, the parts would not belong together, so it starts again.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const before = await api.pull(link, number);
+        const [said, changed] = await Promise.all([api.notes(link, number), api.pullFiles(link, number)]);
+        const detail = await api.pull(link, number);
+        if (!alive.current) return;
+        if (detail.headSha !== before.headSha) continue;
+        head.current = detail.headSha;
+        setPull(detail);
+        setNotes(said);
+        setFiles(changed);
+        return;
+      }
+      throw { kind: "headMoved", message: "" };
     } catch (e) {
       if (alive.current) setError(asError(e));
     }
@@ -62,10 +72,17 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
     if (!checking || wait === undefined) return;
     const timer = setTimeout(() => {
       tries.current++;
-      api.pull(link, number).then((p) => alive.current && setPull(p), () => undefined);
+      api.pull(link, number).then(
+        (p) => {
+          if (!alive.current) return;
+          if (p.headSha === head.current) setPull(p);
+          else void load();
+        },
+        () => undefined,
+      );
     }, wait);
     return () => clearTimeout(timer);
-  }, [checking, pull, link, number]);
+  }, [checking, pull, link, number, load]);
 
   /** Resolves to whether it worked. Shows the server's state afterwards either way. */
   const act = async (work: () => Promise<string | null | void>): Promise<boolean> => {
@@ -85,6 +102,9 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
     setBusy(false);
     return done;
   };
+
+  const ciProject = pull?.ci.project ?? link.project;
+  const ciLink = useMemo(() => ({ ...link, project: ciProject }), [link, ciProject]);
 
   const back = <button onClick={onBack}>{t("back")}</button>;
   if (!pull || !files) {
@@ -154,7 +174,7 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
             pull
             value={pull}
             onChange={(changed) => {
-              setPull({ ...pull, ...changed });
+              setPull((now) => now && { ...now, ...changed });
               onChange?.();
             }}
           />
@@ -163,7 +183,7 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
             <NoteView key={n.id} note={n} base={pull.url} />
           ))}
           <section className="review">
-            <Checks link={link} sha={pull.headSha} />
+            <Checks link={ciLink} sha={pull.ci.sha} result={pull.ci.result} />
             {pull.reviewers.length > 0 && (
               <ul className="reviewers">
                 {pull.reviewers.map((r) => (
@@ -353,8 +373,14 @@ interface FilesProps {
   onComment: (body: string, place: Place) => Promise<boolean>;
 }
 
+/** Names a line in a way that survives new commits only if the line itself did. */
+const lineKey = (file: string, l: PatchLine) => `${file}\0${l.old}\0${l.new}\0${l.text}`;
+
 function Files({ files, notes, ...rest }: FilesProps) {
   const { t } = useText();
+  /** What was started, by line. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [at, setAt] = useState<string | null>(null);
   const [picked, setPicked] = useState(files[0]?.path ?? "");
   const file = files.find((f) => f.path === picked) ?? files[0];
   if (!file) return <p className="quiet pad">{t("noTextDiff")}</p>;
@@ -377,25 +403,46 @@ function Files({ files, notes, ...rest }: FilesProps) {
           );
         })}
       </ul>
-      <FileView key={file.path} file={file} notes={notes.filter((n) => n.path === file.path)} {...rest} />
+      <FileView key={file.path} file={file} notes={notes.filter((n) => n.path === file.path)} {...rest}
+        at={at} drafts={drafts} onOpen={setAt}
+        onDraft={(key, text) =>
+          setDrafts(({ [key]: _, ...others }) => (text === null ? others : { ...others, [key]: text }))
+        }
+      />
     </>
   );
 }
 
-function FileView({ file, notes, refs, base, busy, onComment }: Omit<FilesProps, "files"> & { file: FileDiff }) {
+interface FileProps extends Omit<FilesProps, "files"> {
+  file: FileDiff;
+  at: string | null;
+  drafts: Record<string, string>;
+  onOpen: (key: string | null) => void;
+  /** Null removes it. */
+  onDraft: (key: string, text: string | null) => void;
+}
+
+function FileView({ file, notes, refs, base, busy, onComment, at, drafts, onOpen, onDraft }: FileProps) {
   const { t } = useText();
-  const [at, setAt] = useState<number | null>(null);
-  const [draft, setDraft] = useState("");
   const all = useMemo(() => (file.patch ? parsePatch(file.patch) : []), [file.patch]);
   const lines = all.slice(0, MAX_LINES);
-  if (!lines.length) return <p className="quiet pad">{t(file.added + file.removed ? "diffTooLarge" : "noTextDiff")}</p>;
+  if (!lines.length) return <p className="quiet pad">{t(file.tooLarge ? "diffTooLarge" : "noTextDiff")}</p>;
+  const present = new Set(lines.map((l) => lineKey(file.path, l)));
+  const orphans = Object.keys(drafts).filter((k) => k.startsWith(`${file.path}\0`) && !present.has(k));
   return (
     <div className="diff numbered">
       <p className="quiet hint">{t("lineHint")}</p>
+      {orphans.map((k) => (
+        <Note key={k} text={t("draftKept", { text: drafts[k]! })}>
+          <button onClick={() => onDraft(k, null)}>{t("delete")}</button>
+        </Note>
+      ))}
       {lines.map((l, i) => {
         const here = notes.filter((n) => n.line !== null && (n.oldSide ? n.line === l.old && l.sign !== "+" : n.line === l.new));
         const kind = { "+": " add", "-": " del", "@": " hunk", " ": "", "\\": " quiet" }[l.sign];
         const number = l.new ?? l.old;
+        const key = lineKey(file.path, l);
+        const draft = drafts[key] ?? "";
         return (
           <div key={i}>
             <div className={`code-line${kind}`}>
@@ -406,7 +453,7 @@ function FileView({ file, notes, refs, base, busy, onComment }: Omit<FilesProps,
                   className="gutter"
                   aria-label={t("commentLine", { n: number })}
                   title={t("commentLine", { n: number })}
-                  onClick={() => setAt(at === i ? null : i)}
+                  onClick={() => onOpen(at === key ? null : key)}
                 >
                   <span>{l.old}</span>
                   <span>{l.new}</span>
@@ -424,23 +471,23 @@ function FileView({ file, notes, refs, base, busy, onComment }: Omit<FilesProps,
                 ))}
               </div>
             )}
-            {at === i && (
+            {at === key && number !== null && (
               <form
                 className="line-notes form"
-                onKeyDown={(e) => e.key === "Escape" && setAt(null)}
+                onKeyDown={(e) => e.key === "Escape" && onOpen(null)}
                 onSubmit={(e) => {
                   e.preventDefault();
                   const place = { refs, path: file.path, oldPath: file.oldPath, oldLine: l.old, newLine: l.new };
                   void onComment(draft, place).then((done) => {
                     if (!done) return;
-                    setDraft("");
-                    setAt(null);
+                    onDraft(key, null);
+                    onOpen(null);
                   });
                 }}
               >
-                <textarea rows={3} autoFocus aria-label={t("commentLine", { n: number ?? 0 })} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                <textarea rows={3} autoFocus aria-label={t("commentLine", { n: number })} value={draft} onChange={(e) => onDraft(key, e.target.value)} />
                 <div className="actions">
-                  <button type="button" onClick={() => setAt(null)}>
+                  <button type="button" onClick={() => (onDraft(key, null), onOpen(null))}>
                     {t("cancel")}
                   </button>
                   <button className="primary" disabled={busy || !draft.trim()}>

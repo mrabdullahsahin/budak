@@ -27,6 +27,8 @@ interface Context {
   base: string;
   image: string;
   depth: number;
+  /** Set for what is inside a link, where an image cannot be one too. */
+  linked?: boolean;
 }
 
 function render(tokens: Token[] | undefined, c: Context): ReactNode {
@@ -72,7 +74,7 @@ function one(token: Token, c: Context): ReactNode {
     case "blockquote":
       return <blockquote>{render(token.tokens, c)}</blockquote>;
     case "link":
-      return link(token.href as string, render(token.tokens, c), c);
+      return link(token.href as string, render(token.tokens, { ...c, linked: true }), c);
     case "image":
       return link(token.href as string, `${c.image}: ${decode(token.text as string) || fileName(token.href as string)}`, c);
     case "list": {
@@ -114,9 +116,13 @@ function one(token: Token, c: Context): ReactNode {
   }
 }
 
+/** Longer ones are shown as they are, so that nobody's text can keep the app busy. */
+const MAX_HTML = 100_000;
+
 /** Keeps what people read in HTML: its text, line breaks and pictures. */
 function html(source: string, c: Context): ReactNode {
-  const parts = source.replace(/<!--[\s\S]*?(-->|$)/g, "").split(/(<img\b[^>]*>|<br\s*\/?>)/i);
+  if (source.length > MAX_HTML) return source;
+  const parts = source.replace(/<!--[\s\S]*?(-->|$)/g, "").split(/(<img\b[^<>]*>|<br\s*\/?>)/i);
   return parts.map((part, i) => {
     if (/^<br/i.test(part)) return <br key={i} />;
     if (/^<img/i.test(part)) {
@@ -124,13 +130,13 @@ function html(source: string, c: Context): ReactNode {
       const src = decode(attribute("src"));
       return <Fragment key={i}>{link(src, `${c.image}: ${decode(attribute("alt")) || fileName(src)}`, c)}</Fragment>;
     }
-    return decode(part.replace(/<\/?[a-z][^>]*>/gi, "")).replace(/^\n+|\n+$/g, "");
+    return decode(part.replace(/<\/?[a-z][^<>]*>/gi, "")).replace(/^\n+|\n+$/g, "");
   });
 }
 
-function link(href: string, content: ReactNode, { base }: Context): ReactNode {
+function link(href: string, content: ReactNode, { base, linked }: Context): ReactNode {
   const url = webAddress(href, base);
-  if (!url) return content;
+  if (!url || linked) return content;
   return (
     <a
       href={url}
@@ -150,7 +156,10 @@ function link(href: string, content: ReactNode, { base }: Context): ReactNode {
 /** Null for everything that is not a web page, such as `javascript:` or a file. */
 export function webAddress(href: string, base: string): string | null {
   try {
-    const url = new URL(decode(href), base || undefined);
+    // GitLab keeps uploaded files inside the project, but writes their address without it.
+    const [project, rest] = base.split("/-/");
+    const full = rest !== undefined && href.startsWith("/uploads/") ? project + href : href;
+    const url = new URL(decode(full), base || undefined);
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
   } catch {
     return null;

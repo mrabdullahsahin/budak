@@ -73,6 +73,7 @@ const pulls: PullDetail[] = (
   createdAt: hoursAgo(hours + 20), updatedAt: hoursAgo(hours), labels: [label.feature], assignees: [], milestone: null,
   reviewers: review ? [{ login: review === "requested" ? "you" : "elif", state: review }] : [],
   merge: draft ? "draft" : "ready", methods: ["merge", "squash"], canDeleteSource: true, refs: { base: "b", start: "s", head: shaOf(source) },
+  ci: { project: repos[0]!.project, sha: shaOf(source), result: null },
 }));
 const notes = new Map<unknown, Note[]>([
   [31, [
@@ -82,7 +83,7 @@ const notes = new Map<unknown, Note[]>([
   [27, [{ id: "3", author: "elif", body: "Works well.", createdAt: hoursAgo(60), review: "approved", path: null, line: null, oldSide: false }]],
 ]);
 const pullFiles: FileDiff[] = [
-  { path: "src/reports.py", oldPath: null, added: 3, removed: 1, patch:
+  { path: "src/reports.py", oldPath: null, added: 3, removed: 1, tooLarge: false, patch:
 `@@ -1,3 +1,5 @@
  def daily():
 -    return []
@@ -90,7 +91,7 @@ const pullFiles: FileDiff[] = [
 +
 +def to_csv(rows): return "\\n".join(",".join(r) for r in rows)
  # end` },
-  { path: "docs/reports.md", oldPath: null, added: 1, removed: 0, patch: "@@ -1 +1,2 @@\n # Reports\n+Download them as CSV." },
+  { path: "docs/reports.md", oldPath: null, added: 1, removed: 0, tooLarge: false, patch: "@@ -1 +1,2 @@\n # Reports\n+Download them as CSV." },
 ];
 const projectOf = (a: Record<string, unknown>) => (a.link as Link).project;
 const pullOf = (a: Record<string, unknown>) => pulls.find((p) => p.number === a.number)!;
@@ -410,8 +411,15 @@ const commands: Record<string, (args: Args) => unknown> = {
   edit_item: (a) => {
     const item = a.pull ? pullOf(a) : issues.find((i) => i.number === a.number)!;
     const edit = a.edit as Edit;
-    if (edit.labels) item.labels = Object.values(label).filter((l) => edit.labels!.includes(l.name));
-    if (edit.assignees) item.assignees = edit.assignees;
+    const { labels, assignees } = edit;
+    if (labels) {
+      const has = (name: string) => item.labels.some((l) => l.name === name);
+      item.labels = Object.values(label).filter((l) => !labels.remove.includes(l.name) && (has(l.name) || labels.add.includes(l.name)));
+    }
+    if (assignees) {
+      const stay = item.assignees.filter((p) => !assignees.remove.some((x) => x.id === p.id));
+      item.assignees = [...stay, ...assignees.add];
+    }
     if (edit.milestone !== undefined) item.milestone = milestones.find((m) => m.id === edit.milestone) ?? null;
     return { labels: item.labels, assignees: item.assignees, milestone: item.milestone };
   },
