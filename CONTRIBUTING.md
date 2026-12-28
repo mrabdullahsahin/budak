@@ -21,6 +21,8 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src/i18n.ts` | English and Turkish texts |
 | `src-tauri/src/git.rs` | Reading local repositories, through the installed `git` |
 | `src-tauri/src/work.rs` | Changing them: staging, committing, pulling, pushing |
+| `src-tauri/src/branches.rs`, `stash.rs` | Branches and the stash |
+| `src-tauri/src/safety.rs` | Test that random sequences of actions never lose work |
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |
 | `src-tauri/src/commands.rs` | What the interface may call |
@@ -44,9 +46,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`src/app.test.tsx` runs the interface against the sample data of the website's demo. After changing how repositories are written to, also search longer for lost work: `BUDAK_SEEDS=25 cargo test safety`, about 15 minutes.
+
 ## Releasing
 
-1. On `develop`, run `make version V=0.2.0` and update `CHANGELOG.md` and the changelog page in `site/pages/en` and `site/pages/tr`. If dependencies changed, run `make notices`.
+1. On `develop`, run `make version V=0.2.1` and update `CHANGELOG.md` and the changelog page in `site/pages/en` and `site/pages/tr`. If dependencies changed, run `make notices`.
 2. Merge `develop` into `main`.
 3. Push `main`, wait for CI to pass, then run `make release` on it. This tags the version and pushes the tag.
 4. The *Release* workflow builds the installers into a draft release. Try them, then publish the draft on GitHub. The website then offers the new files by itself.

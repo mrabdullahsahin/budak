@@ -10,18 +10,18 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Pull and merge request lists
 - [x] GitHub, GitHub Enterprise, GitLab.com, self-managed GitLab
 
-## 0.2: Daily work (current)
+## 0.2: Daily work
 
 - [x] Changes view: stage and unstage files, parts and single lines
 - [x] Commit, and change the last commit
 - [x] Pull and push
 - [x] Notice when a new version is out, which can be turned off
 
-## 0.2.1: Branches and search
+## 0.2.1: Branches and search (current)
 
-- [ ] Create, switch, rename and delete branches
-- [ ] Stash
-- [ ] Search commits by message, author and file
+- [x] Create, switch, rename and delete branches
+- [x] Stash
+- [x] Search commits by message, author and file
 
 ## 0.3: Reviews and planning
 
