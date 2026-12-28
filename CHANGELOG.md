@@ -2,6 +2,18 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.4.0
+
+- Undo and redo for commits, merges, reverts, rebases and moved branches, as many steps back as Git remembers. Also for what was done in a terminal
+- Discard a file, a part of it or single lines. What you discard stays in a list for about a month and can be put back
+- Merge and rebase branches, cherry-pick and revert commits, and move a branch to another commit
+- Solve conflicts in Budak: choose a side for each conflict, take both, or edit the result. *Give up* leads back to where you were
+- Edit commits that are only on your computer: drag them into another order, join or drop them, change their messages
+- History of a single file, and who last changed each line
+- A pull that conflicts is no longer taken back by itself. You can solve it, give up, or put your commits on top instead
+- *Change the last commit* is also refused if the commit is on the server through another branch
+- Cherry-picking, reverting and rebasing refuse to start if they would replace a file Git does not manage, such as an ignored `.env`
+
 ## 0.3.0
 
 - Inbox: issues and requests of all accounts in one list, with what is assigned to you or waits for your review first
