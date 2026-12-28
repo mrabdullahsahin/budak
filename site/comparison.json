@@ -28,7 +28,7 @@
       "", "",
       ["part", { "en": "Starts merge requests", "tr": "Merge request başlatır" }] ] },
     { "name": { "en": "Review pull requests inside the app", "tr": "Uygulama içinde pull request inceleme" }, "values": [
-      ["no", { "en": "Lists them only", "tr": "Yalnızca listeler" }], "yes", "yes", "",
+      "yes", "yes", "yes", "",
       ["no", { "en": "On GitHub", "tr": "GitHub'da" }],
       "" ] },
     { "name": { "en": "Commit graph", "tr": "Commit graph" }, "values": [ "yes", "yes", "yes", "yes", "", "yes" ] },

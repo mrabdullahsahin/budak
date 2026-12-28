@@ -2,7 +2,7 @@
 
 > Budak is a free desktop app for Windows, macOS and Linux that shows all of a developer's Git repositories in one window, with their commit graph, issues, and pull or merge requests. It works with GitHub, GitHub Enterprise, GitLab.com and self-hosted GitLab.
 
-- Current version: {{version}}, an early version. It shows repositories, commits files or single lines, pulls, pushes, manages branches and stashes, searches commits and manages issues. It does not review requests, rebase or solve conflicts yet.
+- Current version: {{version}}, an early version. It shows repositories, commits files or single lines, pulls, pushes, manages branches and stashes, searches commits, manages issues, and reviews and merges pull and merge requests. It does not rebase or solve conflicts yet.
 - Price: free, including private repositories and use at work.
 - License: PolyForm Shield 1.0.0. The source is public, but this is not an OSI open source license: competing products may not be built from it.
 - Tokens are stored in the system password store. There is no Budak server, account or telemetry. A daily check for new versions can be turned off.
