@@ -10,6 +10,8 @@ interface Props {
   /** The commit a new branch starts at, if it is not the current one. */
   start: Commit | null;
   onChanged: () => Promise<void>;
+  /** Runs something that moves the current branch, after this has closed. */
+  onRun: (work: () => Promise<unknown>) => void;
   onClose: () => void;
 }
 
@@ -27,7 +29,7 @@ export function sortBranches(all: Branch[], query: string) {
   };
 }
 
-export function Branches({ path, start, onChanged, onClose }: Props) {
+export function Branches({ path, start, onChanged, onRun, onClose }: Props) {
   const { t } = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -91,6 +93,12 @@ export function Branches({ path, start, onChanged, onClose }: Props) {
       }
     });
 
+  const current = branches?.find((b) => b.current)?.name ?? null;
+  const run = (work: () => Promise<unknown>) => {
+    dialog.current?.close();
+    onRun(work);
+  };
+
   const { local, remote } = sortBranches(branches ?? [], start ? "" : query);
   const name = branchName(query);
   const taken = (branches ?? []).some((b) => !b.remote && b.name === name);
@@ -112,6 +120,9 @@ export function Branches({ path, start, onChanged, onClose }: Props) {
         }}
         onStartRename={() => setRenaming(b.name)}
         onDelete={() => void remove(b.name, false)}
+        current={current}
+        onMerge={() => run(() => api.mergeBranch(path, b.name, b.remote))}
+        onRebase={() => run(() => api.rebaseOnto(path, b.name, b.remote))}
       />
     ));
 
@@ -198,6 +209,8 @@ export function Branches({ path, start, onChanged, onClose }: Props) {
   );
 }
 
+const named = (text: string) => ({ "aria-label": text, title: text });
+
 interface RowProps {
   branch: Branch;
   /** What Enter in the search field picks. */
@@ -209,9 +222,14 @@ interface RowProps {
   /** Null if the user changed their mind. */
   onRename: (to: string | null) => void;
   onDelete: () => void;
+  /** Null if HEAD is on no branch; then there is nothing to merge into. */
+  current: string | null;
+  onMerge: () => void;
+  onRebase: () => void;
 }
 
-function BranchRow({ branch: b, first, busy, renaming, onSwitch, onStartRename, onRename, onDelete }: RowProps) {
+function BranchRow(props: RowProps) {
+  const { branch: b, first, busy, renaming, current, onSwitch, onStartRename, onRename, onDelete, onMerge, onRebase } = props;
   const { t, language } = useText();
   if (renaming) {
     return (
@@ -258,6 +276,16 @@ function BranchRow({ branch: b, first, busy, renaming, onSwitch, onStartRename, 
         {b.ahead > 0 && <span>↑{b.ahead}</span>}
         <span className="when quiet">{ago(b.date, language)}</span>
       </button>
+      {current && !b.current && (
+        <>
+          <button className="plain-icon" disabled={busy} {...named(t("mergeInto", { name: b.name, branch: current }))} onClick={onMerge}>
+            <Icon name="merge" />
+          </button>
+          <button className="plain-icon" disabled={busy} {...named(t("putOnto", { name: b.name, branch: current }))} onClick={onRebase}>
+            <Icon name="onto" />
+          </button>
+        </>
+      )}
       {!b.remote && (
         <>
           <button className="plain-icon" disabled={busy} aria-label={`${t("rename")}: ${b.name}`} title={t("rename")} onClick={onStartRename}>

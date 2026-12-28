@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, type AppError, type Area, asError, type Change, type ChangeDiff, type Changes as ChangeLists, type Stash, type Summary,
+  api, type AppError, type Area, asError, type Change, type ChangeDiff, type Changes as ChangeLists, type Discarded, type Progress,
+  type Stash, type Summary,
 } from "./api";
+import { ConflictView } from "./ConflictView";
 import { type Key, useText } from "./i18n";
-import { StashForm, StashList, StashView } from "./Stash";
-import { ErrorNote, Icon, Note } from "./ui";
+import { DiscardedList, DiscardedView, StashForm, StashList, StashView } from "./Stash";
+import { ErrorNote, FileHistoryButton, Icon, Note } from "./ui";
 
 const MAX_FILES = 1000;
 const MAX_LINES = 5000;
@@ -18,6 +20,11 @@ interface Picked {
 /** Unfinished messages survive switching between repositories. */
 const drafts = new Map<string, string>();
 
+/** Puts the message of a commit that was taken back into the commit box, unless one is being written. */
+export function offerDraft(path: string, message: string) {
+  if (!drafts.get(path)?.trim()) drafts.set(path, message);
+}
+
 const areaOf = (side: Side, change: Change): Area =>
   side === "staged" ? "staged" : change.kind === "untracked" ? "untracked" : "unstaged";
 
@@ -25,17 +32,24 @@ interface Props {
   path: string;
   version: number;
   summary: Summary;
+  /** While something is unfinished, it is ended with its own buttons and not with a commit. */
+  progress: Progress | null;
+  /** Rises when a message was offered from outside. */
+  draftRound: number;
   /** Called after a commit or a change of the index, so the counts elsewhere follow. */
   onChanged: () => Promise<void>;
 }
 
-export function Changes({ path, version, summary, onChanged }: Props) {
+export function Changes({ path, version, summary, progress, draftRound, onChanged }: Props) {
   const { t } = useText();
   const [lists, setLists] = useState<ChangeLists | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [stashes, setStashes] = useState<Stash[]>([]);
   const [pickedStash, setPickedStash] = useState<string | null>(null);
   const [dropped, setDropped] = useState<Stash | null>(null);
+  const [discarded, setDiscarded] = useState<Discarded[]>([]);
+  /** What was just thrown away. */
+  const [thrown, setThrown] = useState<Discarded | null>(null);
   const [stashing, setStashing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
@@ -47,13 +61,16 @@ export function Changes({ path, version, summary, onChanged }: Props) {
   const load = useCallback(async () => {
     const id = ++latest.current;
     try {
-      const [next, stashed] = await Promise.all([api.changes(path), api.stashes(path)]);
+      const [next, stashed, thrownAway] = await Promise.all([
+        api.changes(path), api.stashes(path), api.discarded(path),
+      ]);
       if (id !== latest.current) return;
       const before = shown.current;
       shown.current = next;
       setPicked((p) => follow(p, before, next));
       setLists(next);
       setStashes(stashed);
+      setDiscarded(thrownAway);
       setRound((r) => r + 1);
     } catch (e) {
       if (id === latest.current) setError(asError(e));
@@ -65,6 +82,7 @@ export function Changes({ path, version, summary, onChanged }: Props) {
     setBusy(true);
     setError(null);
     setDropped(null);
+    setThrown(null);
     try {
       await work();
     } catch (e) {
@@ -81,13 +99,19 @@ export function Changes({ path, version, summary, onChanged }: Props) {
   };
 
   /** Also refreshes the counts outside, even if only a part went through. */
-  const actOnStash = (work: () => Promise<unknown>) => act(() => work().finally(onChanged));
+  const actOnFiles = (work: () => Promise<unknown>) => act(() => work().finally(onChanged));
+  const discard = (work: () => Promise<Discarded>) => {
+    let done: Discarded | null = null;
+    return actOnFiles(async () => (done = await work())).then(() => setThrown(done));
+  };
+  const putBack = (sha: string) => actOnFiles(() => api.putBack(path, sha).then(() => setPickedStash(null)));
 
   if (!lists) return error ? <ErrorNote error={error} onRetry={() => void load()} /> : null;
   const stash = stashes.find((s) => s.sha === pickedStash);
+  const entry = discarded.find((d) => d.sha === pickedStash);
   const changed = [...lists.unstaged, ...lists.staged];
   const canStash =
-    changed.length > 0 && summary.lastCommitAt !== null && changed.every((c) => c.kind !== "conflicted");
+    !progress && changed.length > 0 && summary.lastCommitAt !== null && changed.every((c) => c.kind !== "conflicted");
   const current = picked && lists[picked.side].find((c) => c.path === picked.path);
 
   return (
@@ -98,13 +122,14 @@ export function Changes({ path, version, summary, onChanged }: Props) {
             key={side}
             side={side}
             changes={lists[side]}
-            picked={!stash && picked?.side === side ? picked.path : null}
+            picked={!stash && !entry && picked?.side === side ? picked.path : null}
             busy={busy}
             onPick={(file) => {
               setPickedStash(null);
               setPicked({ side, path: file });
             }}
             onMove={(changes) => void move(side, changes)}
+            onDiscard={side === "unstaged" ? (c) => void discard(() => api.discard(path, [c.path])) : undefined}
           >
             {side === "unstaged" && canStash && !stashing && (
               <button className="link" disabled={busy} onClick={() => setStashing(true)}>
@@ -114,18 +139,21 @@ export function Changes({ path, version, summary, onChanged }: Props) {
           </FileList>
         ))}
         {stashes.length > 0 && <StashList stashes={stashes} picked={stash?.sha ?? null} onPick={setPickedStash} />}
+        {discarded.length > 0 && (
+          <DiscardedList entries={discarded} picked={entry?.sha ?? null} onPick={setPickedStash} />
+        )}
         {stashing && canStash && (
           <StashForm
             busy={busy}
             onCancel={() => setStashing(false)}
             onSave={(note) => {
               setStashing(false);
-              void actOnStash(() => api.saveStash(path, note));
+              void actOnFiles(() => api.saveStash(path, note));
             }}
           />
         )}
-        <CommitBox
-          key={path}
+        {!progress && <CommitBox
+          key={draftRound}
           path={path}
           lists={lists}
           summary={summary}
@@ -137,7 +165,7 @@ export function Changes({ path, version, summary, onChanged }: Props) {
               await onChanged();
             })
           }
-        />
+        />}
       </div>
       <div className="change-view">
         {error && <ErrorNote error={error} />}
@@ -148,16 +176,42 @@ export function Changes({ path, version, summary, onChanged }: Props) {
             </button>
           </Note>
         )}
-        {stash ? (
+        {thrown && (
+          <Note text={t("wasDiscarded", { note: thrown.note })}>
+            <button disabled={busy} onClick={() => void putBack(thrown.sha)}>
+              {t("undo")}
+            </button>
+          </Note>
+        )}
+        {entry ? (
+          <DiscardedView
+            key={entry.sha}
+            path={path}
+            entry={entry}
+            busy={busy}
+            onPutBack={() => void putBack(entry.sha)}
+            onForget={() => void act(() => api.forgetDiscarded(path, entry.sha).then(() => setPickedStash(null)))}
+          />
+        ) : stash ? (
           <StashView
             key={stash.sha}
             path={path}
             stash={stash}
             busy={busy}
             onApply={(remove) =>
-              void actOnStash(() => api.applyStash(path, stash.sha, remove).then(() => setPickedStash(null)))
+              void actOnFiles(() => api.applyStash(path, stash.sha, remove).then(() => setPickedStash(null)))
             }
             onDrop={() => void act(() => api.dropStash(path, stash.sha)).then(() => setDropped(stash))}
+          />
+        ) : current?.kind === "conflicted" ? (
+          <ConflictView
+            key={current.path}
+            path={path}
+            file={current.path}
+            progress={progress}
+            round={round}
+            busy={busy}
+            onSolve={(id, solution) => void actOnFiles(() => api.solveConflict(path, current.path, id, solution))}
           />
         ) : current && picked ? (
           <ChangeView
@@ -170,6 +224,7 @@ export function Changes({ path, version, summary, onChanged }: Props) {
             onMoveLines={(id, lines) =>
               void act(() => api.stageLines(path, areaOf(picked.side, current), current.path, id, lines))
             }
+            onDiscardLines={(id, lines) => void discard(() => api.discardLines(path, current.path, id, lines))}
           />
         ) : (
           <div className="blank">
@@ -199,6 +254,7 @@ interface ListProps {
   busy: boolean;
   onPick: (path: string) => void;
   onMove: (changes: Change[]) => void;
+  onDiscard?: (change: Change) => void;
   children?: React.ReactNode;
 }
 
@@ -206,7 +262,7 @@ const LETTERS: Record<Change["kind"], string> = {
   added: "A", untracked: "A", modified: "M", deleted: "D", renamed: "R", conflicted: "!",
 };
 
-function FileList({ side, changes, picked, busy, onPick, onMove, children }: ListProps) {
+function FileList({ side, changes, picked, busy, onPick, onMove, onDiscard, children }: ListProps) {
   const { t } = useText();
   const verb = t(side === "staged" ? "unstage" : "stage");
   // Adding a conflicted file declares it solved, so that is only ever done one by one.
@@ -241,6 +297,17 @@ function FileList({ side, changes, picked, busy, onPick, onMove, children }: Lis
                 <span className="file-name">{c.path.slice(slash)}</span>
                 <span className="file-dir">{c.path.slice(0, slash)}</span>
               </button>
+              {onDiscard && c.kind !== "conflicted" && (
+                <button
+                  className="plain-icon"
+                  disabled={busy}
+                  aria-label={`${t("discardFile")}: ${c.path}`}
+                  title={t("discardFile")}
+                  onClick={() => onDiscard(c)}
+                >
+                  <Icon name="discard" />
+                </button>
+              )}
               <button
                 className="plain-icon"
                 disabled={busy}
@@ -342,6 +409,7 @@ interface ViewProps {
   round: number;
   busy: boolean;
   onMoveLines: (id: string, lines: number[]) => void;
+  onDiscardLines: (id: string, lines: number[]) => void;
 }
 
 interface Hunk {
@@ -353,7 +421,7 @@ interface Hunk {
 
 const isChange = (line: string) => line.startsWith("+") || line.startsWith("-");
 
-function ChangeView({ path, side, change, round, busy, onMoveLines }: ViewProps) {
+function ChangeView({ path, side, change, round, busy, onMoveLines, onDiscardLines }: ViewProps) {
   const { t } = useText();
   const [diff, setDiff] = useState<ChangeDiff | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -422,6 +490,8 @@ function ChangeView({ path, side, change, round, busy, onMoveLines }: ViewProps)
   }, []);
 
   const send = (lines: Iterable<number>) => diff && onMoveLines(diff.id, [...lines]);
+  const discard = (lines: Iterable<number>) => diff && onDiscardLines(diff.id, [...lines]);
+  const linesOf = (h: Hunk) => h.lines.flatMap((l, i) => (isChange(l) ? [h.start + 1 + i] : []));
 
   return (
     <>
@@ -432,6 +502,11 @@ function ChangeView({ path, side, change, round, busy, onMoveLines }: ViewProps)
             <button className="link" onClick={() => setChosen(new Set())}>
               {t("clear")}
             </button>
+            {side === "unstaged" && (
+              <button disabled={busy} onClick={() => discard(chosen)}>
+                {t(chosen.size === 1 ? "discardLine" : "discardLines", { n: chosen.size })}
+              </button>
+            )}
             <button className="primary" disabled={busy} onClick={() => send(chosen)}>
               {t(chosen.size === 1 ? `${verb}Line` : `${verb}Lines`, { n: chosen.size })}
             </button>
@@ -439,6 +514,7 @@ function ChangeView({ path, side, change, round, busy, onMoveLines }: ViewProps)
         ) : (
           partial && hunks.length > 0 && <span className="quiet">{t("pickLines")}</span>
         )}
+        {change.kind !== "untracked" && change.kind !== "added" && <FileHistoryButton file={change.oldPath ?? change.path} />}
       </header>
       {error && <ErrorNote error={error} />}
       {diff && !hunks.length && <p className="quiet pad">{t("noTextDiff")}</p>}
@@ -448,12 +524,16 @@ function ChangeView({ path, side, change, round, busy, onMoveLines }: ViewProps)
             <div className="hunk">
               <code>{h.header}</code>
               {partial && (
-                <button
-                  disabled={busy}
-                  onClick={() => send(h.lines.flatMap((l, i) => (isChange(l) ? [h.start + 1 + i] : [])))}
-                >
-                  {t(`${verb}Hunk`)}
-                </button>
+                <span className="hunk-buttons">
+                  {side === "unstaged" && (
+                    <button disabled={busy} onClick={() => discard(linesOf(h))}>
+                      {t("discard")}
+                    </button>
+                  )}
+                  <button disabled={busy} onClick={() => send(linesOf(h))}>
+                    {t(`${verb}Hunk`)}
+                  </button>
+                </span>
               )}
             </div>
             <pre>

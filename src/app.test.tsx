@@ -173,7 +173,7 @@ test("deleting asks about unmerged commits and can be undone", async () => {
   expect(shown(".branch-name")).toContain("feature/reports");
   await click("Delete anyway");
   expect(shown(".branch-name")).not.toContain("feature/reports");
-  await click("Undo");
+  await click("Undo", ".note button");
   expect(shown(".branch-name")).toContain("feature/reports");
   const own = [...branchRow("main").querySelectorAll("button")].at(-1)!;
   expect(own.disabled, "the current branch cannot be deleted").toBe(true);
@@ -215,7 +215,7 @@ test("deleting a stash entry can be undone", async () => {
   await click("Faster search", ".stash-list .file");
   await click("Delete");
   expect(all(".stash-list")).toHaveLength(0);
-  await click("Undo");
+  await click("Undo", ".note button");
   expect(shown(".stash-list .file-name")).toEqual(["Faster search, not finished"]);
   await click("Faster search", ".stash-list .file");
   await click("Bring back", ".change-head .primary");
@@ -583,4 +583,274 @@ test("every screen works in Turkish", async () => {
   await click("Ayarlar");
   await click("Kapat", "dialog button");
   expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
+});
+
+const tip = () => shown(".commit .subject")[0]!;
+async function putAside() {
+  await click("Stash", ".change-list .link");
+  await click("Stash everything");
+}
+async function onBranchRow(name: string, action: string) {
+  await click("Branches", ".branch");
+  await icon(branchRow(name), action);
+}
+
+test("undo takes a commit back, with its message, and redo makes it again", async () => {
+  await open();
+  await click("Stage all");
+  await type("textarea", "feat: low stock\n\nWhy it matters");
+  await click("Commit 2 files");
+  await click("Undo commit: feat: low stock");
+  expect(document.querySelector("textarea")!.value).toContain("feat: low stock");
+  expect(shown(".tabs button")[0]).toBe("Changes 2");
+  await click("Redo commit: feat: low stock");
+  expect(shown(".tabs button")[0]).toBe("Changes");
+  await click("History", "[role=tab]");
+  expect(tip()).toContain("feat: low stock");
+});
+
+test("undo leaves a message alone that is being written", async () => {
+  await open();
+  await click("Stage all");
+  await type("textarea", "one");
+  await click("Commit 2 files");
+  await type("textarea", "my new text");
+  await click("Undo commit");
+  expect(document.querySelector("textarea")!.value).toBe("my new text");
+});
+
+test("discards a file, a part and lines, and puts them back", async () => {
+  await open();
+  const sent = intercept(() => undefined);
+  await click("Discard changes: docs/minimum.md");
+  expect(sent("discard")[0]!.files).toEqual(["docs/minimum.md"]);
+  expect(shown(".note p")).toEqual(["Discarded: docs/minimum.md"]);
+  expect(shown(".tabs button")[0]).toBe("Changes 1");
+  await click("Undo", ".note button");
+  expect(shown(".tabs button")[0]).toBe("Changes 2");
+  expect(all(".discarded-list")).toHaveLength(0);
+
+  await click("stock.py", ".file");
+  const signs = all("button.sign");
+  await act(async () => {
+    signs[2]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    window.dispatchEvent(new MouseEvent("mouseup"));
+  });
+  await click("Discard 1 line");
+  expect(all("button.sign")).toHaveLength(5);
+  await click("Discard", ".hunk-buttons button");
+  expect(shown(".discarded-list .file-name")).toEqual(["src/stock.py", "src/stock.py"]);
+  // An entry can be looked at before it is put back or deleted.
+  await click("src/stock.py", ".discarded-list .file");
+  expect(shown(".diff .add").length).toBeGreaterThan(0);
+  await click("Delete", ".change-head button");
+  expect(all(".discarded-list .file")).toHaveLength(1);
+});
+
+test("a staged file offers no way to discard it", async () => {
+  await open();
+  await click("Stage all");
+  expect(all('[aria-label^="Discard"]')).toHaveLength(0);
+});
+
+test("solves a merge conflict part by part", async () => {
+  await open();
+  await onBranchRow("feature/reports", "Merge feature/reports into main");
+  expect(shown(".error p")[0]).toContain("You have uncommitted changes");
+  await putAside();
+  await onBranchRow("feature/reports", "Merge feature/reports into main");
+  expect(shown(".note p")).toEqual(["Merging feature/reports. 1 file with conflicts left"]);
+  // Until it is finished, nothing else can start.
+  expect(all(".commit-box")).toHaveLength(0);
+  expect((find("Continue") as HTMLButtonElement).disabled).toBe(true);
+  expect((find("Undo") as HTMLButtonElement).disabled).toBe(true);
+  expect((find("Push") as HTMLButtonElement).disabled).toBe(true);
+
+  const sent = intercept(() => undefined);
+  expect(all(".conflict-block")).toHaveLength(2);
+  await click("Take: Your branch", ".conflict-block .side button");
+  expect((find("1 left to choose") as HTMLButtonElement).disabled).toBe(true);
+  const second = all(".conflict-block")[1]!;
+  await act(async () => [...second.querySelectorAll("button")].find((b) => b.textContent === "Take both")!.click());
+  await type(".conflict-block:last-of-type textarea", "    return []\n");
+  await click("Save and mark as solved");
+  const text = (sent("solve_conflict")[0]!.solution as { text: string }).text;
+  expect(text).toContain("round(sum(r.price");
+  expect(text).toContain("def yearly(rows):\n    return []\n");
+  expect(text).not.toMatch(/<<<<|====|>>>>|to_csv/);
+  expect(shown(".note p")).toEqual(["Merging feature/reports. Everything is solved."]);
+  await click("Continue");
+  expect(all(".note")).toHaveLength(0);
+  await click("History", "[role=tab]");
+  expect(tip()).toContain("Merge branch 'feature/reports'");
+  await click("Undo merge");
+  expect(tip()).toContain("perf: load stock");
+});
+
+test("takes a whole side, and gives up", async () => {
+  await open();
+  await putAside();
+  await onBranchRow("feature/reports", "Merge feature/reports");
+  const sent = intercept(() => undefined);
+  await click("Whole file: “feature/reports”");
+  expect(sent("solve_conflict")[0]!.solution).toEqual({ kind: "theirs" });
+  await click("Give up");
+  expect(all(".note")).toHaveLength(0);
+  find("Stage files to include", ".pad");
+});
+
+test("a deleted or binary file can only be taken whole", async () => {
+  await open();
+  await putAside();
+  alter((name, answer) => (name === "read_conflict" ? { text: null, id: "1", ours: true, theirs: false } : answer));
+  await onBranchRow("feature/reports", "Merge feature/reports");
+  expect(shown(".conflict-sides p")[0]).toBe("One side changed this file, the other deleted it.");
+  find("Whole file: Your branch");
+  find("Delete it, as in: “feature/reports”");
+});
+
+test("names the sides of a rebase the way people see them", async () => {
+  await open();
+  await putAside();
+  alter((name, answer) =>
+    name === "progress" && answer ? { ...(answer as object), operation: "rebase", what: "my commit", step: [2, 3] } : answer,
+  );
+  await onBranchRow("feature/reports", "Merge feature/reports");
+  expect(shown(".note p")[0]).toContain("Rebasing, commit 2 of 3: “my commit”");
+  expect(shown(".conflict-pair button").slice(0, 2)).toEqual(["Take: Already there", "Take: “my commit”"]);
+});
+
+async function menu(item: string) {
+  await click("More", ".menu > button");
+  await click(item, ".menu-items button");
+}
+
+test("reverts, cherry-picks and moves the branch from a commit", async () => {
+  await open();
+  await putAside();
+  await click("History", "[role=tab]");
+  await click("feat: export reports as CSV", ".commit");
+  await menu("Cherry-pick to main");
+  expect(tip()).toContain("feat: export reports as CSV");
+  await click("Undo cherry-pick");
+  await click("perf: load stock", ".commit");
+  await menu("Revert");
+  expect(tip()).toContain('Revert "perf: load stock');
+  await click("Undo revert");
+
+  await click("docs: explain local setup", ".commit");
+  const sent = intercept((name) => (name === "reset" ? Promise.resolve(null) : undefined));
+  await menu("Move main here");
+  await click("Cancel", ".note button");
+  expect(sent("reset")).toHaveLength(0);
+  await menu("Move main here");
+  await click("Keep their changes");
+  await menu("Move main here");
+  await click("Drop their changes");
+  expect(sent("reset").map((a) => a.keep)).toEqual([true, false]);
+});
+
+test("says when there is nothing to bring in", async () => {
+  await open();
+  await putAside();
+  await onBranchRow("fix/rounding", "Merge fix/rounding into main");
+  expect(shown(".note p")).toEqual(["Already up to date. Nothing changed."]);
+  await click("OK", ".note button");
+  expect(all(".note")).toHaveLength(0);
+});
+
+test("puts the branch on top of another one", async () => {
+  await open();
+  await putAside();
+  const sent = intercept(() => undefined);
+  await onBranchRow("feature/reports", "Put main on top of feature/reports");
+  expect(sent("rebase_onto")[0]).toMatchObject({ name: "feature/reports", remote: false });
+  find("Undo rebase");
+});
+
+test("offers both ways when both sides have new commits", async () => {
+  await open();
+  const sent = intercept((name, a) =>
+    name !== "pull" ? undefined : a.mode === "ask" ? refuse("diverged") : Promise.resolve("done"),
+  );
+  for (const [button, mode] of [["Merge both sides", "merge"], ["Put my commits on top", "rebase"]]) {
+    await click("Pull");
+    await click(button!);
+    expect(sent("pull").at(-1)!.mode).toBe(mode);
+    expect(all(".error")).toHaveLength(0);
+  }
+});
+
+async function commitTwice() {
+  await click("Stage: src/stock.py");
+  await type("textarea", "feat: minimum");
+  await click("Commit 1 file");
+  await click("Stage: docs/minimum.md");
+  await type("textarea", "docs: minimum");
+  await click("Commit 1 file");
+  await click("History", "[role=tab]");
+  await click("Edit commits");
+}
+const planned = () => shown(".plan-message");
+const choose = async (at: number, value: string) => {
+  const select = all(".plan select")[at] as HTMLSelectElement;
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+
+test("edits commits: order, message, joining and dropping", async () => {
+  await open();
+  await commitTwice();
+  expect(planned()).toEqual(["docs: minimum", "feat: minimum", "perf: load stock in batches of 500"]);
+  expect((find("Apply") as HTMLButtonElement).disabled).toBe(true);
+  // With the keyboard, and the focus stays on the commit that moves.
+  const grip = all(".plan .grip")[0]!;
+  await act(async () => void grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  expect(planned()[0]).toBe("feat: minimum");
+  expect(document.activeElement?.getAttribute("aria-label")).toContain("docs: minimum");
+  await choose(2, "combine");
+  expect(shown("[role=alert]")).toEqual(["There is no commit below to join with."]);
+  await choose(2, "keep");
+  await choose(0, "combine");
+  expect(planned()[0]).toContain("→ docs: minimum");
+  await click("Edit message: docs: minimum");
+  await type(".plan textarea", "feat: minimum with docs");
+
+  const sent = intercept(() => undefined);
+  await click("Apply");
+  const plan = sent("rewrite")[0]!.plan as { what: string; message: string | null }[];
+  expect(plan.map((p) => [p.what, p.message])).toEqual([["keep", "feat: minimum with docs"], ["combine", null]]);
+  expect(all(".rebase")).toHaveLength(0);
+  expect(tip()).toContain("feat: minimum with docs");
+  await click("Undo rebase");
+  expect(tip()).toContain("docs: minimum");
+});
+
+test("what was arranged survives a refresh", async () => {
+  await open();
+  await commitTwice();
+  await choose(0, "drop");
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await wait();
+  expect(all(".plan-drop")).toHaveLength(1);
+  await click("Cancel", ".rebase button");
+  expect(tip()).toContain("docs: minimum");
+});
+
+test("shows the history of a file and who wrote each line", async () => {
+  await open();
+  await click("File history: src/stock.py");
+  expect(shown(".versions button").length).toBeGreaterThan(1);
+  await click("Line by line", "[role=tab]");
+  const who = all("button.blame-who");
+  expect(who.length).toBeGreaterThan(1);
+  await act(async () => who.at(-1)!.click());
+  await wait();
+  expect(shown('.versions [aria-pressed="true"]')[0]).toContain("feat: add stock model");
+  await click("Back", ".pull-head button");
+  // The changes are as they were left.
+  expect(all(".pull-head")).toHaveLength(0);
+  expect(shown(".tabs button")[0]).toBe("Changes 2");
 });

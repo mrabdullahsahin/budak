@@ -1,5 +1,6 @@
 import type {
-  Area, Branch, Change, Check, CheckState, Config, Edit, FileDiff, InboxItem, Issue, Link, Note, Pull, PullDetail, Stash, Summary,
+  Area, Blame, Branch, Change, Check, CheckState, Config, Discarded, Edit, FileDiff, FileVersion, InboxItem, Issue, Link, Note,
+  OwnCommit, PlanStep, Progress, Pull, PullDetail, Solution, Stash, Steps, Summary, UndoStep,
 } from "../../src/api";
 import repos from "./repos.json";
 
@@ -208,6 +209,118 @@ const saveStash = (path: unknown, note: string) => {
 let removedStash: (Stash & { files: WorkFile[] }) | undefined;
 
 type Args = Record<string, unknown>;
+
+/** Everything an action changes in a repository, so that undo can go back to it. */
+interface Saved { step: UndoStep; before: string; after: string }
+const past = new Map<string, { done: Saved[]; undone: Saved[] }>(repos.map((r) => [r.name, { done: [], undone: [] }]));
+const freeze = (r: DemoRepo) =>
+  JSON.stringify({ commits: r.commits, ahead: r.ahead, behind: r.behind, branch: r.branch, changed: r.changed, work: work.get(r.name) });
+function thaw(r: DemoRepo, text: string) {
+  const { work: files, ...rest } = JSON.parse(text) as DemoRepo & { work: WorkFile[] };
+  Object.assign(r, rest);
+  work.set(r.name, files);
+}
+/** Runs an action that moves the branch and remembers how to take it back. */
+function moving(r: DemoRepo, action: UndoStep["action"], change: () => void) {
+  const before = freeze(r);
+  const from = headOf(r).sha;
+  change();
+  if (headOf(r).sha === from) return "nothing";
+  const step = { action, from: headOf(r).sha, to: from, subject: headOf(r).subject };
+  past.get(r.name)!.done.push({ step, before, after: freeze(r) });
+  past.get(r.name)!.undone = [];
+  return "done";
+}
+/** Puts a new commit on the current branch. */
+function addCommit(r: DemoRepo, commit: Partial<DemoRepo["commits"][number]>) {
+  const last = headOf(r);
+  const moved = last.refs.filter((x) => x.kind === "head" || (x.kind === "branch" && x.name === r.branch));
+  last.refs = last.refs.filter((x) => !moved.includes(x));
+  r.commits.unshift({
+    sha: newSha(), parents: [last.sha], author: "You", email: "you@example.com", age: 0, refs: moved, subject: "", files: [], ...commit,
+  });
+  r.ahead++;
+  if (upstreams.get(r.name)!.has(r.branch)) upstreams.get(r.name)!.set(r.branch, r.ahead);
+}
+function moveBranch(r: DemoRepo, sha: string) {
+  const last = headOf(r);
+  const moved = last.refs.filter((x) => x.kind === "head" || (x.kind === "branch" && x.name === r.branch));
+  last.refs = last.refs.filter((x) => !moved.includes(x));
+  r.commits.find((c) => c.sha === sha)!.refs.unshift(...moved);
+}
+const isBehindHead = (r: DemoRepo, sha: string) => {
+  const queue = [headOf(r).sha];
+  const seen = new Set<string>();
+  for (let next = queue.pop(); next; next = queue.pop()) {
+    if (next === sha) return true;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...(r.commits.find((c) => c.sha === next)?.parents ?? []));
+  }
+  return false;
+};
+
+/** One merge in the demo conflicts, so that the conflict view can be tried. */
+interface Unfinished { name: string; tip: string; files: Map<string, string>; before: string }
+const unfinished = new Map<string, Unfinished>();
+const CONFLICT = `from src.header import header
+
+def daily(rows):
+    return [header("Daily"), *rows]
+
+<<<<<<< HEAD
+def total(rows):
+    return round(sum(r.price for r in rows), 2)
+=======
+def total(rows):
+    return sum(r.price for r in rows)
+
+def to_csv(rows):
+    return "\\n".join(",".join(r) for r in rows)
+>>>>>>> feature/reports
+
+def monthly(rows):
+    return [header("Monthly"), *rows]
+
+def yearly(rows):
+<<<<<<< HEAD
+    return [header("Yearly"), total(rows)]
+=======
+    return [header("Year"), *rows]
+>>>>>>> feature/reports
+`;
+
+const discarded = new Map<string, (Discarded & { file: WorkFile; taken: WorkFile })[]>(repos.map((r) => [r.name, []]));
+const discardedList = (path: unknown) => discarded.get(repo(path).name)!;
+const throwAway = (path: unknown, f: WorkFile, chosen: (l: WorkFile["lines"][number]) => boolean) => {
+  const taken: WorkFile = { ...f, lines: f.lines.map((l) => (changed(l) && !chosen(l) ? { ...l, sign: l.sign === "-" ? " " : "" } : { ...l })) };
+  taken.lines = taken.lines.filter((l) => l.sign !== "");
+  const entry = { sha: newSha(), date: now, note: f.path, file: structuredClone(f), taken };
+  discardedList(path).unshift(entry);
+  f.lines = f.lines.filter((l) => !(chosen(l) && l.sign === "+")).map((l) => (chosen(l) && l.sign === "-" ? { ...l, sign: " " } : l));
+  const r = repo(path);
+  work.set(r.name, filesOf(path).filter((x) => x.lines.some(changed)));
+  r.changed = filesOf(path).length;
+  const { file: _, taken: __, ...shown } = entry;
+  return shown;
+};
+/** Stash entries and what was discarded are shown like commits. */
+const asFiles = (a: Args): { files: WorkFile[] } | undefined => {
+  const thrown = discardedList(a.path).find((d) => d.sha === a.sha);
+  return thrown ? { files: [thrown.taken] } : stashList(a.path).find((s) => s.sha === a.sha);
+};
+const ownCommits = (r: DemoRepo) => {
+  const own = [];
+  let c: DemoRepo["commits"][number] | undefined = headOf(r);
+  const count = upstreams.get(r.name)!.has(r.branch) ? r.ahead : 3;
+  while (c && own.length < count && c.parents.length < 2) {
+    own.push(c);
+    const parent: string | undefined = c.parents[0];
+    c = r.commits.find((x) => x.sha === parent);
+  }
+  return own;
+};
+
 const commands: Record<string, (args: Args) => unknown> = {
   get_config: () => config,
   set_language: (a) => ({ ...Object.assign(config, { language: a.language }) }),
@@ -223,9 +336,16 @@ const commands: Record<string, (args: Args) => unknown> = {
     const list = (staged: boolean): Change[] => filesOf(a.path)
       .filter((f) => f.lines.some((l) => changed(l) && l.staged === staged))
       .map((f) => ({ path: f.path, oldPath: null, kind: !f.isNew ? "modified" : staged ? "added" : "untracked" }));
-    return { staged: list(true), unstaged: list(false), preparedMessage: null };
+    const open = unfinished.get(repo(a.path).name);
+    if (!open) return { staged: list(true), unstaged: list(false), preparedMessage: null };
+    const files = [...open.files].map(([path, text]): Change => ({ path, oldPath: null, kind: text === CONFLICT ? "conflicted" : "modified" }));
+    return {
+      staged: files.filter((f) => f.kind !== "conflicted"), unstaged: files.filter((f) => f.kind === "conflicted"), preparedMessage: "Merge",
+    };
   },
   change_diff: (a) => {
+    const solved = unfinished.get(repo(a.path).name)?.files.get(String(a.file));
+    if (solved) return { text: diffOf(file(String(a.file), solved.trimEnd().split("\n").map((l) => ` ${l}`).join("\n")), "staged"), truncated: false, id: solved };
     const text = diffOf(filesOf(a.path).find((f) => f.path === a.file)!, a.area as Area);
     return { text, truncated: false, id: text };
   },
@@ -236,7 +356,152 @@ const commands: Record<string, (args: Args) => unknown> = {
     const seen = view(f, a.area as Area);
     for (const n of a.lines as number[]) f.lines[seen[n - HEADER_LINES]!.at]!.staged = a.area !== "staged";
   },
-  last_message: (a) => repo(a.path).commits[0]!.subject,
+  discard: (a) => throwAway(a.path, filesOf(a.path).find((f) => f.path === (a.files as string[])[0])!, (l) => changed(l) && !l.staged),
+  discard_lines: (a) => {
+    const f = filesOf(a.path).find((f) => f.path === a.file)!;
+    const seen = view(f, "unstaged");
+    const chosen = new Set((a.lines as number[]).map((n) => f.lines[seen[n - HEADER_LINES]!.at]!));
+    return throwAway(a.path, f, (l) => chosen.has(l));
+  },
+  list_discarded: (a) => discardedList(a.path).map(({ sha, date, note }) => ({ sha, date, note })),
+  put_back: (a) => {
+    const r = repo(a.path);
+    const entry = discardedList(a.path).find((d) => d.sha === a.sha)!;
+    work.set(r.name, [entry.file, ...filesOf(a.path).filter((f) => f.path !== entry.file.path)]);
+    r.changed = filesOf(a.path).length;
+    discarded.set(r.name, discardedList(a.path).filter((d) => d !== entry));
+  },
+  forget_discarded: (a) => void discarded.set(repo(a.path).name, discardedList(a.path).filter((d) => d.sha !== a.sha)),
+  undo_steps: (a): Steps => {
+    const { done, undone } = past.get(repo(a.path).name)!;
+    const redo = undone.at(-1)?.step;
+    return { undo: done.at(-1)?.step ?? null, redo: redo ? { ...redo, from: redo.to, to: redo.from } : null };
+  },
+  undo: (a) => {
+    const r = repo(a.path);
+    const { done, undone } = past.get(r.name)!;
+    const last = done.pop()!;
+    undone.push(last);
+    thaw(r, last.before);
+    return last.step.action === "commit" ? last.step.subject : null;
+  },
+  redo: (a) => {
+    const r = repo(a.path);
+    const { done, undone } = past.get(r.name)!;
+    const next = undone.pop()!;
+    done.push(next);
+    thaw(r, next.after);
+  },
+  progress: (a): Progress | null => {
+    const open = unfinished.get(repo(a.path).name);
+    if (!open) return null;
+    return { operation: "merge", what: open.name, step: null, conflicts: [...open.files.values()].filter((t) => t === CONFLICT).length };
+  },
+  merge_branch: (a) => {
+    const r = repo(a.path);
+    if (r.changed) return fail("uncommitted");
+    const name = String(a.name);
+    const tip = tipOf(r, name.replace(/^origin\//, ""));
+    if (!tip || isBehindHead(r, tip.sha)) return "nothing";
+    if (name === "feature/reports") {
+      unfinished.set(r.name, { name, tip: tip.sha, files: new Map([["src/reports.py", CONFLICT]]), before: freeze(r) });
+      r.changed = 1;
+      return "conflicts";
+    }
+    return moving(r, "merge", () => addCommit(r, { subject: `Merge branch '${name}'`, parents: [headOf(r).sha, tip.sha] }));
+  },
+  rebase_onto: (a) => {
+    const r = repo(a.path);
+    if (r.changed) return fail("uncommitted");
+    const tip = tipOf(r, String(a.name).replace(/^origin\//, ""));
+    if (!tip || isBehindHead(r, tip.sha)) return "nothing";
+    const own = ownCommits(r);
+    return moving(r, "rebase", () => {
+      moveBranch(r, tip.sha);
+      for (const c of own.reverse()) addCommit(r, { ...c, sha: newSha(), parents: [headOf(r).sha], refs: headOf(r).refs.filter((x) => x.kind === "head" || x.name === r.branch) });
+    });
+  },
+  cherry_pick: (a) => {
+    const r = repo(a.path);
+    if (r.changed) return fail("uncommitted");
+    if (isBehindHead(r, String(a.sha))) return "nothing";
+    const { subject, author, email, files } = r.commits.find((c) => c.sha === a.sha)!;
+    return moving(r, "cherryPick", () => addCommit(r, { subject, author, email, files }));
+  },
+  revert: (a) => {
+    const r = repo(a.path);
+    if (r.changed) return fail("uncommitted");
+    const { subject, files } = r.commits.find((c) => c.sha === a.sha)!;
+    return moving(r, "revert", () => addCommit(r, { subject: `Revert "${subject}"`, files: files.map((f) => ({ ...f, added: f.removed, removed: f.added })) }));
+  },
+  reset: (a) => {
+    const r = repo(a.path);
+    moving(r, "reset", () => {
+      const own = ownCommits(r);
+      const at = own.findIndex((c) => c.sha === a.sha);
+      moveBranch(r, String(a.sha));
+      r.ahead = Math.max(0, at);
+      r.commits = r.commits.filter((c) => !own.slice(0, Math.max(at, 0)).includes(c));
+    });
+  },
+  abort: (a) => {
+    const r = repo(a.path);
+    thaw(r, unfinished.get(r.name)!.before);
+    unfinished.delete(r.name);
+  },
+  resume: (a) => {
+    const r = repo(a.path);
+    const { name, tip, files, before } = unfinished.get(r.name)!;
+    unfinished.delete(r.name);
+    thaw(r, before);
+    return moving(r, "merge", () => addCommit(r, {
+      subject: `Merge branch '${name}'`, parents: [headOf(r).sha, tip],
+      files: [...files.keys()].map((path) => ({ path, oldPath: null, added: 1, removed: 1, diff: "" })),
+    }));
+  },
+  read_conflict: () => ({ text: CONFLICT, id: "1", ours: true, theirs: true }),
+  solve_conflict: (a) => {
+    const solution = a.solution as Solution;
+    const text = solution.kind === "text" ? solution.text : `# ${solution.kind}\n`;
+    unfinished.get(repo(a.path).name)!.files.set(String(a.file), text);
+  },
+  own_commits: (a): OwnCommit[] =>
+    ownCommits(repo(a.path)).map((c) => ({ sha: c.sha, author: c.author, date: Math.round(now - c.age), message: c.subject })),
+  rewrite: (a) => {
+    const r = repo(a.path);
+    if (r.changed) return fail("uncommitted");
+    const plan = a.plan as PlanStep[];
+    return moving(r, "rebase", () => {
+      const old = new Map(plan.map((p) => [p.sha, r.commits.find((c) => c.sha === p.sha)!]));
+      const oldest = ownCommits(r)[plan.length - 1]!;
+      moveBranch(r, oldest.parents[0]!);
+      r.commits = r.commits.filter((c) => !old.has(c.sha));
+      r.ahead = Math.max(0, r.ahead - plan.length);
+      for (const p of plan) {
+        const c = old.get(p.sha)!;
+        if (p.what === "drop") continue;
+        if (p.what === "combine") {
+          headOf(r).files = [...headOf(r).files, ...c.files.filter((f) => !headOf(r).files.some((x) => x.path === f.path))];
+          if (p.message) headOf(r).subject = p.message.split("\n")[0]!;
+        } else {
+          const { author, email, age, files } = c;
+          addCommit(r, { author, email, age, files, subject: (p.message ?? c.subject).split("\n")[0]! });
+        }
+      }
+    });
+  },
+  file_versions: (a): FileVersion[] =>
+    repo(a.path).commits.filter((c) => c.files.some((f) => f.path === a.file)).slice(Number(a.skip), Number(a.skip) + Number(a.limit))
+      .map(({ age, files: _, ...c }) => ({ commit: { ...c, date: Math.round(now - age) } as FileVersion["commit"], path: String(a.file), oldPath: null })),
+  blame: (a): Blame => {
+    const found = repo(a.path).commits.filter((c) => c.files.some((f) => f.path === a.file));
+    // Each commit gets the lines it added; good enough to show what the view looks like.
+    const lines = found.flatMap((c, commit) =>
+      c.files.find((f) => f.path === a.file)!.diff.split("\n").filter((l) => l[0] === "+" && !l.startsWith("+++"))
+        .map((l) => ({ commit, text: l.slice(1) })));
+    return { commits: found.map((c) => ({ sha: c.sha, author: c.author, date: Math.round(now - c.age), subject: c.subject })), lines };
+  },
+  last_message: (a) => headOf(repo(a.path)).subject,
   commit: (a) => {
     const r = repo(a.path);
     const [subject = ""] = String(a.message).split("\n");
@@ -247,22 +512,22 @@ const commands: Record<string, (args: Args) => unknown> = {
       removed: f.lines.filter((l) => l.sign === "-" && l.staged).length,
       diff: diffOf(f, "staged"),
     }));
-    if (a.amend) Object.assign(r.commits[0]!, { subject, files: [...r.commits[0]!.files, ...files] });
-    else {
-      const last = headOf(r);
-      const moved = last.refs.filter((x) => x.head);
-      last.refs = last.refs.filter((x) => !x.head);
-      r.commits.unshift({ sha: newSha(), parents: [last.sha], author: "You", email: "you@example.com", age: 0, refs: moved, subject, files });
-      r.ahead++;
-      if (upstreams.get(r.name)!.has(r.branch)) upstreams.get(r.name)!.set(r.branch, r.ahead);
-    }
-    for (const f of filesOf(a.path)) {
-      f.lines = f.lines.filter((l) => !(l.sign === "-" && l.staged)).map((l) => (l.staged ? { ...l, sign: " ", staged: false } : l));
-    }
-    work.set(r.name, filesOf(a.path).filter((f) => f.lines.some(changed)));
-    r.changed = work.get(r.name)!.length;
+    moving(r, a.amend ? "amend" : "commit", () => {
+      if (a.amend) Object.assign(headOf(r), { sha: newSha(), subject, files: [...headOf(r).files, ...files] });
+      else addCommit(r, { subject, files });
+      for (const f of filesOf(a.path)) {
+        f.lines = f.lines.filter((l) => !(l.sign === "-" && l.staged)).map((l) => (l.staged ? { ...l, sign: " ", staged: false } : l));
+      }
+      work.set(r.name, filesOf(a.path).filter((f) => f.lines.some(changed)));
+      r.changed = work.get(r.name)!.length;
+    });
   },
-  pull: (a) => new Promise<void>((done) => setTimeout(() => (repo(a.path).behind = 0, done()), 700)),
+  pull: (a) => new Promise((done) => setTimeout(() => {
+    const r = repo(a.path);
+    const outcome = r.behind ? "done" : "nothing";
+    r.behind = 0;
+    done(outcome);
+  }, 700)),
   push: (a) => new Promise<void>((done) => setTimeout(() => {
     const r = repo(a.path);
     r.ahead = 0;
@@ -358,7 +623,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       ahead: r.ahead,
       behind: r.behind,
       changed: r.changed,
-      conflicted: 0,
+      conflicted: [...(unfinished.get(r.name)?.files.values() ?? [])].filter((t) => t === CONFLICT).length,
       lastCommitAt: now - r.commits[0]!.age,
       hasRemote: true,
       remote: { host, path: r.project },
@@ -371,13 +636,13 @@ const commands: Record<string, (args: Args) => unknown> = {
       .commits.slice(Number(a.skip), Number(a.skip) + Number(a.limit))
       .map(({ age, files: _, ...c }) => ({ ...c, date: Math.round(now - age) })),
   commit_files: (a) => {
-    const stash = stashList(a.path).find((s) => s.sha === a.sha);
+    const stash = asFiles(a);
     if (!stash) return repo(a.path).commits.find((c) => c.sha === a.sha)!.files.map(({ diff: _, ...f }) => f);
     const count = (f: WorkFile, sign: string) => f.lines.filter((l) => l.sign === sign).length;
     return stash.files.map((f) => ({ path: f.path, oldPath: null, added: count(f, "+"), removed: count(f, "-") }));
   },
   commit_diff: (a) => {
-    const stash = stashList(a.path).find((s) => s.sha === a.sha);
+    const stash = asFiles(a);
     const text = stash
       ? diffOf({ ...stash.files.find((f) => f.path === a.file)!, isNew: false }, "unstaged")
       : repo(a.path).commits.find((c) => c.sha === a.sha)!.files.find((f) => f.path === a.file)!.diff;

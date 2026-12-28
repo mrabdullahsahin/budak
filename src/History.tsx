@@ -3,7 +3,7 @@ import { api, type AppError, asError, type CheckState, type Commit, type FileCha
 import { CheckIcon, Checks } from "./Checks";
 import { type GraphRow, layout } from "./graph";
 import { ago, useText } from "./i18n";
-import { ErrorNote, Icon } from "./ui";
+import { ErrorNote, FileHistoryButton, Icon, Menu, Note } from "./ui";
 
 const ROW = 28;
 const LANE = 14;
@@ -26,10 +26,18 @@ interface Props {
   version: number;
   link: Link | null;
   checks: Record<string, CheckState>;
+  /** The current branch, which the actions on a commit change. */
+  branch: string | null;
+  /** Some commits are only on this computer. */
+  canEdit: boolean;
+  busy: boolean;
   onBranch: (start: Commit) => void;
+  /** Runs something that moves the branch. */
+  onRun: (work: () => Promise<unknown>) => void;
+  onEdit: () => void;
 }
 
-export function History({ path, version, link, checks, onBranch }: Props) {
+export function History({ path, version, link, checks, branch, canEdit, busy, onBranch, onRun, onEdit }: Props) {
   const { t } = useText();
   const [query, setQuery] = useState<Query>({ text: "", within: "commit" });
   const [commits, setCommits] = useState<Commit[]>([]);
@@ -116,6 +124,11 @@ export function History({ path, version, link, checks, onBranch }: Props) {
           <option value="commit">{t("inCommits")}</option>
           <option value="file">{t("inFiles")}</option>
         </select>
+        {canEdit && (
+          <button className="link" onClick={onEdit}>
+            {t("editCommits")}
+          </button>
+        )}
       </div>
       {commits.length > 0 && (
         <CommitList
@@ -141,6 +154,9 @@ export function History({ path, version, link, checks, onBranch }: Props) {
           path={path}
           commit={selected}
           link={link}
+          branch={branch}
+          busy={busy}
+          onRun={onRun}
           onBranch={() => onBranch(selected)}
           onClose={() => setSelected(null)}
         />
@@ -312,12 +328,21 @@ interface DetailProps {
   path: string;
   commit: Commit;
   link: Link | null;
+  branch: string | null;
+  busy: boolean;
+  onRun: (work: () => Promise<unknown>) => void;
   onBranch: () => void;
   onClose: () => void;
 }
 
-function CommitDetail({ path, commit, link, onBranch, onClose }: DetailProps) {
+function CommitDetail({ path, commit, link, branch, busy, onRun, onBranch, onClose }: DetailProps) {
   const { t, language } = useText();
+  const [moving, setMoving] = useState(false);
+  const isHead = commit.refs.some((r) => r.head);
+  const moveHere = (keep: boolean) => {
+    setMoving(false);
+    onRun(() => api.reset(path, commit.sha, keep));
+  };
   return (
     <section className="detail">
       <header>
@@ -326,6 +351,23 @@ function CommitDetail({ path, commit, link, onBranch, onClose }: DetailProps) {
           <Icon name="branch" />
           {t("branchHere")}
         </button>
+        {branch && (
+          <Menu label={t("more")}>
+            {!isHead && (
+              <button disabled={busy} onClick={() => onRun(() => api.cherryPick(path, commit.sha))}>
+                {t("cherryPickHere", { branch })}
+              </button>
+            )}
+            <button disabled={busy} onClick={() => onRun(() => api.revert(path, commit.sha))}>
+              {t("revertCommit")}
+            </button>
+            {!isHead && (
+              <button disabled={busy} onClick={() => setMoving(true)}>
+                {t("moveHere", { branch })}
+              </button>
+            )}
+          </Menu>
+        )}
         <button className="plain-icon" onClick={onClose} aria-label={t("close")} title={t("close")}>
           <Icon name="close" />
         </button>
@@ -335,6 +377,17 @@ function CommitDetail({ path, commit, link, onBranch, onClose }: DetailProps) {
         </p>
         {link && <Checks link={link} sha={commit.sha} optional />}
       </header>
+      {moving && branch && (
+        <Note text={t("moveAsk", { branch })}>
+          <button onClick={() => setMoving(false)}>{t("cancel")}</button>
+          <button disabled={busy} onClick={() => moveHere(false)}>
+            {t("moveDrop")}
+          </button>
+          <button className="primary" disabled={busy} onClick={() => moveHere(true)}>
+            {t("moveKeep")}
+          </button>
+        </Note>
+      )}
       <FileDiffs path={path} shas={[commit.sha]} />
     </section>
   );
@@ -371,7 +424,7 @@ export function FileDiffs({ path, shas }: { path: string; shas: string[] }) {
       <div className="detail-body">
         <ul className="files">
           {files?.map((f) => (
-            <li key={f.path}>
+            <li key={f.path} className="with-icon">
               <button aria-pressed={f === file} onClick={() => setFile(f)} title={f.path}>
                 <span className="path">
                   <bdi>{f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}</bdi>
@@ -385,6 +438,7 @@ export function FileDiffs({ path, shas }: { path: string; shas: string[] }) {
                   </>
                 )}
               </button>
+              <FileHistoryButton file={f.path} />
             </li>
           ))}
         </ul>
@@ -400,7 +454,7 @@ export function FileDiffs({ path, shas }: { path: string; shas: string[] }) {
 
 const MAX_LINES = 5000;
 
-function DiffView({ path, file }: { path: string; file: CommitFile }) {
+export function DiffView({ path, file }: { path: string; file: CommitFile }) {
   const { t } = useText();
   const [lines, setLines] = useState<string[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -422,7 +476,7 @@ function DiffView({ path, file }: { path: string; file: CommitFile }) {
     return () => {
       current = false;
     };
-  }, [path, file]);
+  }, [path, file.sha, file.path, file.oldPath]);
 
   if (error) return <ErrorNote error={error} />;
   if (!lines) return <div className="diff" />;

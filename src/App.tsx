@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { version } from "../package.json";
-import { api, type AppError, asError, type Commit, type Config, type Link, type Repo, type Summary } from "./api";
+import { api, type AppError, asError, type Commit, type Config, type Link, type Progress, type Repo, type Steps, type Summary } from "./api";
 import { Branches } from "./Branches";
-import { Changes } from "./Changes";
+import { Changes, offerDraft } from "./Changes";
 import { useRecentChecks } from "./Checks";
+import { FileView } from "./FileView";
 import { History } from "./History";
 import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
 import { Inbox, useWaiting } from "./Inbox";
 import { Issues } from "./Issues";
 import { Pulls } from "./Pulls";
+import { Rebase } from "./Rebase";
 import { Settings } from "./Settings";
-import { AccountsContext, ErrorNote, Icon } from "./ui";
+import { AccountsContext, ErrorNote, Icon, Note, OpenFile } from "./ui";
 
 const PARALLEL = 6;
 
@@ -335,17 +337,56 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
 
   const checks = useRecentChecks(link, version);
 
-  const sync = async (work: () => Promise<void>) => {
+  const [steps, setSteps] = useState<Steps>({ undo: null, redo: null });
+  const [progress, setProgress] = useState<Progress | null>(null);
+  useEffect(() => {
+    let current = true;
+    void Promise.all([api.undoSteps(repo.path), api.progress(repo.path)]).then(
+      ([steps, progress]) => {
+        if (!current) return;
+        setSteps(steps);
+        setProgress(progress);
+      },
+      (e: unknown) => current && setError(asError(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [repo.path, version]);
+
+  const [upToDate, setUpToDate] = useState(false);
+  const [draftRound, setDraftRound] = useState(0);
+  /** What stands in place of the tabs' content. */
+  const [over, setOver] = useState<"rebase" | { file: string } | null>(null);
+
+  const sync = async (work: () => Promise<unknown>) => {
     setWorking(true);
     setError(null);
+    setUpToDate(false);
     try {
-      await work();
+      const outcome = await work();
+      if (outcome === "nothing") setUpToDate(true);
+      if (outcome === "conflicts") {
+        setOver(null);
+        setTab("changes");
+      }
     } catch (e) {
       setError(asError(e));
     }
     // Also after a failure: a refused push has usually learned that the server is ahead.
     await onChanged();
     setWorking(false);
+  };
+
+  const undo = async () => {
+    const message = await api.undo(repo.path, steps.undo!.from);
+    if (message === null) return;
+    offerDraft(repo.path, message);
+    setDraftRound((n) => n + 1);
+  };
+  const stepName = (kind: "undo" | "redo") => {
+    const step = steps[kind];
+    return step ? t(`${kind}Step`, { action: t(`act_${step.action}`), subject: step.subject }) : t(kind);
   };
 
   const tabs: [Tab, string][] = [
@@ -373,6 +414,18 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
             {summary.conflicted > 0 && <span className="conflict">{t("conflicts", { n: summary.conflicted })}</span>}
           </p>
         )}
+        {(["undo", "redo"] as const).map((kind) => (
+          <button
+            key={kind}
+            className="plain-icon"
+            disabled={working || !steps[kind] || progress !== null}
+            onClick={() => void sync(kind === "undo" ? undo : () => api.redo(repo.path, steps.redo!.from))}
+            aria-label={stepName(kind)}
+            title={stepName(kind)}
+          >
+            <Icon name={kind} />
+          </button>
+        ))}
         {summary?.webUrl && (
           <button
             className="plain-icon"
@@ -395,7 +448,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
               <Icon name="refresh" />
             </button>
             {summary.upstream && (
-              <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, false))}>
+              <button disabled={working || progress !== null} onClick={() => void sync(() => api.pullBranch(repo.path, "ask"))}>
                 <Icon name="pull" />
                 {t("pull")}
                 {summary.behind > 0 && <strong>{summary.behind}</strong>}
@@ -403,7 +456,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
             )}
             {summary.branch && summary.lastCommitAt !== null && (
               <button
-                disabled={working || (summary.upstream !== null && summary.ahead === 0)}
+                disabled={working || progress !== null || (summary.upstream !== null && summary.ahead === 0)}
                 onClick={() => void sync(() => api.push(repo.path))}
               >
                 <Icon name="push" />
@@ -416,7 +469,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
       </header>
       <div className="tabs" role="tablist">
         {tabs.map(([id, name]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => (setTab(id), setOver(null))}>
             {name}
           </button>
         ))}
@@ -424,16 +477,61 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
       {error && (
         <ErrorNote error={error}>
           {error.kind === "diverged" && (
-            <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, true))}>
-              {t("mergePull")}
-            </button>
+            <>
+              <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, "merge"))}>
+                {t("mergePull")}
+              </button>{" "}
+              <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, "rebase"))}>
+                {t("rebasePull")}
+              </button>
+            </>
           )}
         </ErrorNote>
       )}
+      {upToDate && (
+        <Note text={t("upToDate")}>
+          <button onClick={() => setUpToDate(false)}>{t("ok")}</button>
+        </Note>
+      )}
+      {progress && (
+        <Note text={describe(progress, t)}>
+          <button disabled={working} title={t("giveUpHelp")} onClick={() => void sync(() => api.abort(repo.path))}>
+            {t("giveUp")}
+          </button>
+          <button className="primary" disabled={working || progress.conflicts > 0} onClick={() => void sync(() => api.resume(repo.path))}>
+            {t("goOn")}
+          </button>
+        </Note>
+      )}
+      {over === "rebase" && (
+        <Rebase
+          path={repo.path}
+          version={version}
+          busy={working}
+          onApply={(plan) => void sync(() => api.rewrite(repo.path, plan).then((o) => (setOver(null), o)))}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over && over !== "rebase" && (
+        <FileView key={over.file} path={repo.path} file={over.file} onBack={() => setOver(null)} />
+      )}
+      <OpenFile value={(file) => setOver({ file })}>
+      <div className="tab-body" hidden={over !== null}>
       {tab === "changes" ? (
-        summary && <Changes path={repo.path} version={version} summary={summary} onChanged={onChanged} />
+        summary && <Changes path={repo.path} version={version} summary={summary} progress={progress} draftRound={draftRound} onChanged={onChanged} />
       ) : tab === "history" ? (
-        <History path={repo.path} version={version} link={link} checks={checks} onBranch={(start) => setBranches({ start })} />
+        <History
+          path={repo.path}
+          version={version}
+          link={link}
+          checks={checks}
+          branch={summary?.branch ?? null}
+          canEdit={!progress && !!summary?.branch && summary.lastCommitAt !== null && (!summary.upstream || summary.ahead > 0)}
+          busy={working || progress !== null}
+          onBranch={(start) => setBranches({ start })}
+          onRun={(work) => void sync(work)}
+          onEdit={() => setOver("rebase")}
+        />
       ) : link ? (
         tab === "issues" ? (
           <Issues link={link} />
@@ -453,9 +551,17 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
           </div>
         )
       )}
+      </div>
+      </OpenFile>
       {branches && (
-        <Branches path={repo.path} start={branches.start} onChanged={onChanged} onClose={() => setBranches(null)} />
+        <Branches path={repo.path} start={branches.start} onChanged={onChanged} onRun={(work) => void sync(work)} onClose={() => setBranches(null)} />
       )}
     </>
   );
+}
+
+function describe({ operation, what, step, conflicts }: Progress, t: ReturnType<typeof useText>["t"]) {
+  const now = t(`now_${operation}`, { name: what, step: step?.[0] ?? 1, all: step?.[1] ?? 1 });
+  const left = conflicts === 0 ? t("allSolved") : conflicts === 1 ? t("oneLeftToSolve") : t("leftToSolve", { n: conflicts });
+  return `${now}. ${left}`;
 }

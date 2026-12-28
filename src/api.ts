@@ -91,6 +91,74 @@ export interface Stash {
   message: string;
 }
 
+/** Changes that were thrown away but can be put back; shown like a commit. */
+export interface Discarded {
+  sha: string;
+  date: number;
+  note: string;
+}
+
+/** What became of an action that moves the branch. */
+export type Outcome = "done" | "nothing" | "conflicts";
+export type PullMode = "ask" | "merge" | "rebase";
+
+export interface UndoStep {
+  action: "commit" | "amend" | "merge" | "cherryPick" | "revert" | "reset" | "rebase" | "other";
+  from: string;
+  to: string;
+  subject: string;
+}
+
+export interface Steps {
+  undo: UndoStep | null;
+  redo: UndoStep | null;
+}
+
+/** Something that was started and is not finished. */
+export interface Progress {
+  operation: "merge" | "cherryPick" | "revert" | "rebase";
+  /** A branch, or the subject of a commit. */
+  what: string;
+  step: [number, number] | null;
+  conflicts: number;
+}
+
+export interface Conflict {
+  /** The file with Git's markers. Null if it is not text or too large. */
+  text: string | null;
+  id: string;
+  /** False if that side deleted the file. */
+  ours: boolean;
+  theirs: boolean;
+}
+
+export type Solution = { kind: "ours" } | { kind: "theirs" } | { kind: "text"; text: string };
+
+export interface OwnCommit {
+  sha: string;
+  author: string;
+  date: number;
+  message: string;
+}
+
+export interface PlanStep {
+  sha: string;
+  what: "keep" | "combine" | "drop";
+  message: string | null;
+}
+
+export interface FileVersion {
+  commit: Commit;
+  path: string;
+  oldPath: string | null;
+}
+
+export interface Blame {
+  /** Lines name a commit by its position here. `sha` is null for what is not committed yet. */
+  commits: { sha: string | null; author: string; date: number; subject: string }[];
+  lines: { commit: number; text: string }[];
+}
+
 /** `commit` looks at message, author and id; `file` at the paths of changed files. */
 export type SearchIn = "commit" | "file";
 
@@ -328,7 +396,39 @@ export const api = {
     invoke<void>("stage_lines", { path, area, file, id, lines }),
   lastMessage: (path: string) => invoke<string>("last_message", { path }),
   commit: (path: string, message: string, amend: boolean) => invoke<void>("commit", { path, message, amend }),
-  pullBranch: (path: string, merge: boolean) => invoke<void>("pull", { path, merge }),
+  discard: (path: string, files: string[]) => invoke<Discarded>("discard", { path, files }),
+  discardLines: (path: string, file: string, id: string, lines: number[]) =>
+    invoke<Discarded>("discard_lines", { path, file, id, lines }),
+  discarded: (path: string) => invoke<Discarded[]>("list_discarded", { path }),
+  putBack: (path: string, sha: string) => invoke<void>("put_back", { path, sha }),
+  forgetDiscarded: (path: string, sha: string) => invoke<void>("forget_discarded", { path, sha }),
+  undoSteps: (path: string) => invoke<Steps>("undo_steps", { path }),
+  /** `from` is where the branch was seen. Resolves to the message of a commit that was taken back. */
+  undo: (path: string, from: string) => invoke<string | null>("undo", { path, from }),
+  redo: (path: string, from: string) => invoke<void>("redo", { path, from }),
+  progress: (path: string) => invoke<Progress | null>("progress", { path }),
+  mergeBranch: (path: string, name: string, remote: boolean) =>
+    invoke<Outcome>("merge_branch", { path, name, remote }),
+  /** Puts the commits of the current branch on top of another one. */
+  rebaseOnto: (path: string, name: string, remote: boolean) =>
+    invoke<Outcome>("rebase_onto", { path, name, remote }),
+  cherryPick: (path: string, sha: string) => invoke<Outcome>("cherry_pick", { path, sha }),
+  revert: (path: string, sha: string) => invoke<Outcome>("revert", { path, sha }),
+  /** Moves the current branch. `keep` leaves the changes in between staged. */
+  reset: (path: string, sha: string, keep: boolean) => invoke<void>("reset", { path, sha, keep }),
+  abort: (path: string) => invoke<void>("abort", { path }),
+  resume: (path: string) => invoke<Outcome>("resume", { path }),
+  readConflict: (path: string, file: string) => invoke<Conflict>("read_conflict", { path, file }),
+  solveConflict: (path: string, file: string, id: string, solution: Solution) =>
+    invoke<void>("solve_conflict", { path, file, id, solution }),
+  /** The latest commits that are only on this computer, newest first. */
+  ownCommits: (path: string) => invoke<OwnCommit[]>("own_commits", { path }),
+  /** `plan` runs from the oldest changed commit to the newest and leaves none out. */
+  rewrite: (path: string, plan: PlanStep[]) => invoke<Outcome>("rewrite", { path, plan }),
+  fileVersions: (path: string, file: string, skip: number, limit: number) =>
+    invoke<FileVersion[]>("file_versions", { path, file, skip, limit }),
+  blame: (path: string, file: string) => invoke<Blame>("blame", { path, file }),
+  pullBranch: (path: string, mode: PullMode) => invoke<Outcome>("pull", { path, mode }),
   push: (path: string) => invoke<void>("push", { path }),
   branches: (path: string) => invoke<Branch[]>("list_branches", { path }),
   /** Creates it and switches to it. `stash` puts uncommitted work aside first. */

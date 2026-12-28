@@ -30,6 +30,57 @@ export function Note({ text, children }: { text: string; children: React.ReactNo
   );
 }
 
+/** Opens the history of a file; null where there is no local repository. */
+export const OpenFile = createContext<((file: string) => void) | null>(null);
+
+export function FileHistoryButton({ file }: { file: string }) {
+  const { t } = useText();
+  const open = useContext(OpenFile);
+  if (!open) return null;
+  return (
+    <button className="plain-icon" aria-label={`${t("fileHistory")}: ${file}`} title={t("fileHistory")} onClick={() => open(file)}>
+      <Icon name="clock" />
+    </button>
+  );
+}
+
+/** A button that shows more buttons below it. */
+export function Menu({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("focusin", outside);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+  return (
+    <div
+      className="menu"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        box.current?.querySelector("button")?.focus();
+      }}
+    >
+      <button className="plain-icon" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        <Icon name="more" />
+      </button>
+      {open && (
+        <div className="menu-items" onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const AccountsContext = createContext<Account[]>([]);
 
 /** The user's own name on the server of `link`. */
@@ -68,6 +119,14 @@ const ICONS = {
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
+  undo: "M9 7L4.500 11.500L9 16M5 11.500h9a5 5 0 0 1 0 10h-2",
+  redo: "M15 7l4.500 4.500L15 16M19 11.500h-9a5 5 0 0 0 0 10h2",
+  discard: "M8 8l8 8M16 8l-8 8M3.500 12a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0",
+  clock: "M12 7.500V12l3 2M3.500 12a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0",
+  merge: "M7 4v16M17 4c0 6-10 4-10 11M4.500 17.500L7 20l2.500-2.500",
+  onto: "M12 20V5m-4.500 4.500L12 5l4.500 4.500M5 20h14",
+  grip: "M9 6h.010M15 6h.010M9 12h.010M15 12h.010M9 18h.010M15 18h.010",
+  more: "M6 12h.010M12 12h.010M18 12h.010",
   pull: "M12 4v14m-6-6l6 6l6-6",
   push: "M12 20V6m-6 6l6-6l6 6",
 };

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Stash } from "./api";
+import type { Discarded, Stash } from "./api";
 import { FileDiffs } from "./History";
 import { ago, useText } from "./i18n";
 
@@ -90,6 +90,59 @@ export function StashView({ path, stash, busy, onApply, onDrop }: ViewProps) {
         </button>
       </header>
       <FileDiffs path={path} shas={stash.untracked ? [stash.sha, stash.untracked] : [stash.sha]} />
+    </>
+  );
+}
+
+interface DiscardedProps {
+  entries: Discarded[];
+  picked: string | null;
+  onPick: (sha: string) => void;
+}
+
+export function DiscardedList({ entries, picked, onPick }: DiscardedProps) {
+  const { t, language } = useText();
+  return (
+    <details className="change-list discarded-list">
+      <summary>
+        {t("discarded")} <span className="quiet">{entries.length}</span>
+      </summary>
+      <ul>
+        {entries.map((d) => (
+          <li key={d.sha} className={d.sha === picked ? "picked" : undefined}>
+            <button className="file" aria-current={d.sha === picked} title={d.note} onClick={() => onPick(d.sha)}>
+              <span className="file-name">{d.note}</span>
+              <span className="when quiet">{ago(d.date, language)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+interface DiscardedViewProps {
+  path: string;
+  entry: Discarded;
+  busy: boolean;
+  onPutBack: () => void;
+  onForget: () => void;
+}
+
+export function DiscardedView({ path, entry, busy, onPutBack, onForget }: DiscardedViewProps) {
+  const { t } = useText();
+  return (
+    <>
+      <header className="change-head">
+        <h2>{entry.note}</h2>
+        <button className="link" disabled={busy} onClick={onForget}>
+          {t("delete")}
+        </button>
+        <button className="primary" disabled={busy} onClick={onPutBack}>
+          {t("putBack")}
+        </button>
+      </header>
+      <FileDiffs path={path} shas={[entry.sha]} />
     </>
   );
 }
