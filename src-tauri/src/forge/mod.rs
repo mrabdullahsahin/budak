@@ -6,7 +6,7 @@
 mod github;
 mod gitlab;
 
-use std::{sync::OnceLock, time::Duration};
+use std::{collections::HashMap, future::Future, sync::OnceLock, time::Duration};
 
 use reqwest::{header, Client, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,9 @@ use url::Url;
 use crate::error::{AppError, Kind, Result};
 
 pub const PAGE_SIZE: u32 = 50;
+/// For things that are needed as a whole. 100 per page is the most both services allow.
+const FULL_PAGE: u32 = 100;
+const MAX_PAGES: u32 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -45,13 +48,79 @@ pub struct Issue {
     pub open: bool,
     pub author: String,
     pub labels: Vec<Label>,
+    pub assignees: Vec<Person>,
+    pub milestone: Option<Milestone>,
     pub comments: u32,
     pub created_at: String,
     pub updated_at: String,
     pub url: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: u64,
+    pub login: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Milestone {
+    /// What the service expects when it is set, not the number people see.
+    pub id: u64,
+    pub title: String,
+}
+
+/// What can be chosen in a project.
+#[derive(Debug, Serialize)]
+pub struct Choices {
+    pub labels: Vec<Label>,
+    pub people: Vec<Person>,
+    pub milestones: Vec<Milestone>,
+}
+
+/// Only what is present gets changed.
+#[derive(Debug, Default, Deserialize)]
+pub struct Edit {
+    pub labels: Option<Vec<String>>,
+    pub assignees: Option<Vec<Person>>,
+    /// 0 removes the milestone.
+    pub milestone: Option<u64>,
+}
+
+/// How an issue or request looks after an edit. The server can leave out what it does not allow.
+#[derive(Debug, Serialize)]
+pub struct Edited {
+    pub labels: Vec<Label>,
+    pub assignees: Vec<Person>,
+    pub milestone: Option<Milestone>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InboxView {
+    /// Assigned to me, or waiting for my review.
+    ForMe,
+    Created,
+}
+
+/// An issue or request in a list that spans projects.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub project: String,
+    pub number: u64,
+    pub title: String,
+    pub pull: bool,
+    pub draft: bool,
+    /// My review was asked for.
+    pub review: bool,
+    pub author: String,
+    pub labels: Vec<Label>,
+    pub comments: u32,
+    pub updated_at: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Label {
     pub name: String,
     /// `#rrggbb`
@@ -77,8 +146,146 @@ pub struct Pull {
     pub author: String,
     pub source: String,
     pub target: String,
+    pub head_sha: String,
     pub updated_at: String,
     pub url: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullDetail {
+    #[serde(flatten)]
+    pub pull: Pull,
+    pub body: String,
+    pub created_at: String,
+    pub labels: Vec<Label>,
+    pub assignees: Vec<Person>,
+    pub milestone: Option<Milestone>,
+    pub reviewers: Vec<Reviewer>,
+    pub merge: MergeState,
+    /// The ways to merge that the project allows; empty without permission to merge.
+    pub methods: Vec<MergeMethod>,
+    /// The source branch can be deleted: it is in the same project and is not the main branch.
+    pub can_delete_source: bool,
+    pub refs: DiffRefs,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Reviewer {
+    pub login: String,
+    pub state: ReviewState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewState {
+    Requested,
+    Commented,
+    Approved,
+    Changes,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeState {
+    Ready,
+    Conflicts,
+    /// The target has new commits that have to be taken in first.
+    Behind,
+    Draft,
+    /// A rule of the project is not met, for example an approval is missing.
+    Blocked,
+    /// The server is still working it out.
+    Checking,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+/// Names the version of the changes that was looked at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffRefs {
+    pub base: String,
+    pub start: String,
+    pub head: String,
+}
+
+/// A comment, a review, or a comment on a line.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    /// Only unique together with its kind.
+    pub id: String,
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
+    pub review: Option<ReviewState>,
+    pub path: Option<String>,
+    /// `None` if the line is no longer part of the changes.
+    pub line: Option<u32>,
+    /// The line was removed, so its number belongs to the old file.
+    pub old_side: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    pub path: String,
+    pub old_path: Option<String>,
+    pub added: u32,
+    pub removed: u32,
+    /// Starts at the first `@@`. `None` if the file is binary or too large for the server.
+    pub patch: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    Approve,
+    /// GitHub only.
+    Changes,
+    /// GitLab only: takes an approval back.
+    Withdraw,
+}
+
+/// Where a comment on a line goes. A changed line has one number, an unchanged one has both.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub refs: DiffRefs,
+    pub path: String,
+    pub old_path: Option<String>,
+    pub old_line: Option<u32>,
+    pub new_line: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Merged {
+    /// Only false if it was asked for and did not work.
+    pub source_deleted: bool,
+}
+
+/// Ordered by how much they matter for the whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    Skipped,
+    Success,
+    Pending,
+    Failure,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Check {
+    pub name: String,
+    pub state: CheckState,
+    pub url: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -141,6 +348,92 @@ impl Forge {
 
     pub async fn pulls(&self, project: &str, state: StateFilter, page: u32) -> Result<Page<Pull>> {
         dispatch!(self, pulls(project, state, page))
+    }
+
+    pub async fn issue(&self, project: &str, number: u64) -> Result<Issue> {
+        dispatch!(self, issue(project, number))
+    }
+
+    pub async fn choices(&self, project: &str) -> Result<Choices> {
+        dispatch!(self, choices(project))
+    }
+
+    pub async fn edit(&self, project: &str, number: u64, pull: bool, edit: &Edit) -> Result<Edited> {
+        dispatch!(self, edit(project, number, pull, edit))
+    }
+
+    pub async fn inbox(&self, login: &str, view: InboxView) -> Result<Vec<Item>> {
+        dispatch!(self, inbox(login, view))
+    }
+
+    /// The latest open issues and requests of one project.
+    pub async fn open_items(&self, project: &str) -> Result<Vec<Item>> {
+        dispatch!(self, open_items(project))
+    }
+
+    pub async fn pull(&self, project: &str, number: u64) -> Result<PullDetail> {
+        dispatch!(self, pull(project, number))
+    }
+
+    /// Everything that was said, oldest first.
+    pub async fn notes(&self, project: &str, number: u64) -> Result<Vec<Note>> {
+        let mut notes = dispatch!(self, notes(project, number))?;
+        notes.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        Ok(notes)
+    }
+
+    pub async fn pull_files(&self, project: &str, number: u64) -> Result<Vec<FileDiff>> {
+        dispatch!(self, pull_files(project, number))
+    }
+
+    /// Without `place`, the comment belongs to the request as a whole.
+    pub async fn add_note(
+        &self,
+        project: &str,
+        number: u64,
+        body: &str,
+        place: Option<&Place>,
+    ) -> Result<()> {
+        dispatch!(self, add_note(project, number, body, place))
+    }
+
+    /// `head` is the commit that was reviewed, so newer ones are not approved unseen.
+    pub async fn review(
+        &self,
+        project: &str,
+        number: u64,
+        verdict: Verdict,
+        body: &str,
+        head: &str,
+    ) -> Result<()> {
+        dispatch!(self, review(project, number, verdict, body, head)).map_err(refused)
+    }
+
+    /// Merges only if `head` is still the latest commit.
+    pub async fn merge(
+        &self,
+        project: &str,
+        number: u64,
+        method: MergeMethod,
+        head: &str,
+        delete_source: bool,
+    ) -> Result<Merged> {
+        dispatch!(self, merge(project, number, method, head, delete_source)).map_err(refused)
+    }
+
+    pub async fn set_pull_open(&self, project: &str, number: u64, open: bool) -> Result<()> {
+        dispatch!(self, set_pull_open(project, number, open))
+    }
+
+    /// What CI says about one commit.
+    pub async fn checks(&self, project: &str, sha: &str) -> Result<Vec<Check>> {
+        crate::git::check_sha(sha)?;
+        dispatch!(self, checks(project, sha))
+    }
+
+    /// The overall state of commits CI looked at lately, by commit id.
+    pub async fn recent_checks(&self, project: &str) -> Result<HashMap<String, CheckState>> {
+        dispatch!(self, recent_checks(project))
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> RequestBuilder {
@@ -214,12 +507,60 @@ pub async fn send(req: RequestBuilder) -> Result<Response> {
         .json::<serde_json::Value>()
         .await
         .ok()
-        .and_then(|v| match v.get("message").or_else(|| v.get("error"))? {
-            serde_json::Value::String(s) => Some(s.clone()),
-            other => Some(other.to_string()),
-        })
+        .map(|v| explanation(&v))
         .unwrap_or_default();
     Err(AppError::new(kind, format!("{status} {detail}").trim()))
+}
+
+/// GitHub keeps the actual reason in `errors`, next to a message that only repeats the status.
+fn explanation(answer: &serde_json::Value) -> String {
+    let text = |v: &serde_json::Value| match v {
+        serde_json::Value::String(s) => s.clone(),
+        v => (v.get("message").and_then(|m| m.as_str())).map_or_else(|| v.to_string(), str::to_owned),
+    };
+    let main = answer.get("message").or_else(|| answer.get("error")).map(text);
+    let more = answer.get("errors").and_then(|e| e.as_array());
+    let more = more.into_iter().flatten().map(text);
+    main.into_iter().chain(more).collect::<Vec<_>>().join("\n")
+}
+
+/// Statuses that mean something more specific when reviewing or merging. GitLab even answers
+/// "401 Unauthorized" when the token is fine but the user may not merge.
+fn refused(e: AppError) -> AppError {
+    let kind = match e.message.get(..3) {
+        Some("401") => Kind::Forbidden,
+        Some("405" | "406" | "422") => Kind::Refused,
+        Some("409") => Kind::HeadMoved,
+        _ => e.kind,
+    };
+    AppError::new(kind, e.message)
+}
+
+/// Collects all pages, up to a limit no normal project reaches.
+async fn all<T, F: Future<Output = Result<Page<T>>>>(get: impl Fn(u32) -> F) -> Result<Vec<T>> {
+    let mut items = Vec::new();
+    let mut page = Some(1);
+    while let Some(n) = page.filter(|n| *n <= MAX_PAGES) {
+        let result = get(n).await?;
+        items.extend(result.items);
+        page = result.next;
+    }
+    Ok(items)
+}
+
+async fn page_of<T: serde::de::DeserializeOwned>(req: RequestBuilder) -> Result<Page<T>> {
+    let res = send(req).await?;
+    let next = next_page(&res);
+    Ok(Page {
+        items: res.json().await?,
+        next,
+    })
+}
+
+/// Encodes one part of a path. Slashes are encoded too.
+fn segment(text: &str) -> String {
+    let encoded: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+    encoded.replace('+', "%20")
 }
 
 /// Both services send `Link: <…page=2…>; rel="next"`.
@@ -235,6 +576,9 @@ fn next_page(res: &Response) -> Option<u32> {
         .parse()
         .ok()
 }
+
+#[cfg(test)]
+mod review_tests;
 
 #[cfg(test)]
 mod tests {

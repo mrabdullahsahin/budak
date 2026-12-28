@@ -40,6 +40,10 @@ pub enum Kind {
     StashGone,
     Outdated,
     AlreadyPushed,
+    /// The server does not merge or accept the review; the message says why.
+    Refused,
+    /// The request got new commits after it was opened here.
+    HeadMoved,
     Unauthorized,
     Forbidden,
     NotFound,

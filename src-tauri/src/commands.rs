@@ -1,15 +1,21 @@
 //! Everything the interface can ask for. Tokens never travel back to it.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 
 use crate::{
     branches::{self, Branch, Deleted},
     config::{self, Account, Config, ConfigLock},
     error::{AppError, Kind, Result},
-    forge::{self, Comment, Forge, ForgeKind, Issue, Page, Pull, StateFilter},
+    forge::{
+        self, Check, CheckState, Choices, Comment, Edit, Edited, FileDiff, Forge, ForgeKind, InboxView,
+        Issue, Item, MergeMethod, Merged, Note, Page, Place, Pull, PullDetail, StateFilter, Verdict,
+    },
     git::{self, SearchIn},
     remote::{self, Remote},
     secrets,
@@ -348,98 +354,173 @@ pub async fn newer_version() -> Result<Option<String>> {
     update::newer().await
 }
 
-async fn open_forge(app: AppHandle, account_id: String) -> Result<Forge> {
+async fn open_forge(app: AppHandle, account_id: String) -> Result<(Forge, Account)> {
     let account = get_config(app)?
         .accounts
         .into_iter()
         .find(|a| a.id == account_id)
         .ok_or_else(|| AppError::new(Kind::Invalid, "unknown account"))?;
     let token = blocking(move || secrets::load(&account_id)).await?;
-    Ok(Forge::new(account.kind, &account.base_url, token))
+    Ok((Forge::new(account.kind, &account.base_url, token), account))
+}
+
+/// A project on a server, as named by a `Link`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    account_id: String,
+    project: String,
+}
+
+impl Target {
+    async fn open(&self, app: AppHandle) -> Result<Forge> {
+        Ok(open_forge(app, self.account_id.clone()).await?.0)
+    }
 }
 
 #[tauri::command]
-pub async fn list_issues(
-    app: AppHandle,
-    account_id: String,
-    project: String,
-    state: StateFilter,
-    page: u32,
-) -> Result<Page<Issue>> {
-    open_forge(app, account_id)
+pub async fn get_inbox(app: AppHandle, account_id: String, view: InboxView) -> Result<Vec<Item>> {
+    let (forge, account) = open_forge(app, account_id).await?;
+    forge.inbox(&account.login, view).await
+}
+
+#[tauri::command]
+pub async fn list_issues(app: AppHandle, link: Target, state: StateFilter, page: u32) -> Result<Page<Issue>> {
+    link.open(app).await?.issues(&link.project, state, page).await
+}
+
+#[tauri::command]
+pub async fn get_issue(app: AppHandle, link: Target, number: u64) -> Result<Issue> {
+    link.open(app).await?.issue(&link.project, number).await
+}
+
+#[tauri::command]
+pub async fn create_issue(app: AppHandle, link: Target, title: String, body: String) -> Result<Issue> {
+    link.open(app)
         .await?
-        .issues(&project, state, page)
+        .create_issue(&link.project, &title, &body)
         .await
 }
 
 #[tauri::command]
-pub async fn create_issue(
+pub async fn set_issue_state(app: AppHandle, link: Target, number: u64, open: bool) -> Result<Issue> {
+    link.open(app)
+        .await?
+        .set_issue_open(&link.project, number, open)
+        .await
+}
+
+#[tauri::command]
+pub async fn list_comments(app: AppHandle, link: Target, number: u64, page: u32) -> Result<Page<Comment>> {
+    link.open(app).await?.comments(&link.project, number, page).await
+}
+
+#[tauri::command]
+pub async fn add_comment(app: AppHandle, link: Target, number: u64, body: String) -> Result<Comment> {
+    link.open(app)
+        .await?
+        .add_comment(&link.project, number, &body)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_choices(app: AppHandle, link: Target) -> Result<Choices> {
+    link.open(app).await?.choices(&link.project).await
+}
+
+#[tauri::command]
+pub async fn edit_item(app: AppHandle, link: Target, number: u64, pull: bool, edit: Edit) -> Result<Edited> {
+    link.open(app)
+        .await?
+        .edit(&link.project, number, pull, &edit)
+        .await
+}
+
+#[tauri::command]
+pub async fn list_pulls(app: AppHandle, link: Target, state: StateFilter, page: u32) -> Result<Page<Pull>> {
+    link.open(app).await?.pulls(&link.project, state, page).await
+}
+
+#[tauri::command]
+pub async fn get_pull(app: AppHandle, link: Target, number: u64) -> Result<PullDetail> {
+    link.open(app).await?.pull(&link.project, number).await
+}
+
+#[tauri::command]
+pub async fn list_notes(app: AppHandle, link: Target, number: u64) -> Result<Vec<Note>> {
+    link.open(app).await?.notes(&link.project, number).await
+}
+
+#[tauri::command]
+pub async fn add_note(
     app: AppHandle,
-    account_id: String,
-    project: String,
-    title: String,
+    link: Target,
+    number: u64,
     body: String,
-) -> Result<Issue> {
-    open_forge(app, account_id)
+    place: Option<Place>,
+) -> Result<()> {
+    link.open(app)
         .await?
-        .create_issue(&project, &title, &body)
+        .add_note(&link.project, number, &body, place.as_ref())
         .await
 }
 
 #[tauri::command]
-pub async fn set_issue_state(
-    app: AppHandle,
-    account_id: String,
-    project: String,
-    number: u64,
-    open: bool,
-) -> Result<Issue> {
-    open_forge(app, account_id)
-        .await?
-        .set_issue_open(&project, number, open)
-        .await
+pub async fn pull_files(app: AppHandle, link: Target, number: u64) -> Result<Vec<FileDiff>> {
+    link.open(app).await?.pull_files(&link.project, number).await
 }
 
 #[tauri::command]
-pub async fn list_comments(
+pub async fn review_pull(
     app: AppHandle,
-    account_id: String,
-    project: String,
+    link: Target,
     number: u64,
-    page: u32,
-) -> Result<Page<Comment>> {
-    open_forge(app, account_id)
-        .await?
-        .comments(&project, number, page)
-        .await
-}
-
-#[tauri::command]
-pub async fn add_comment(
-    app: AppHandle,
-    account_id: String,
-    project: String,
-    number: u64,
+    verdict: Verdict,
     body: String,
-) -> Result<Comment> {
-    open_forge(app, account_id)
+    head: String,
+) -> Result<()> {
+    link.open(app)
         .await?
-        .add_comment(&project, number, &body)
+        .review(&link.project, number, verdict, &body, &head)
         .await
 }
 
 #[tauri::command]
-pub async fn list_pulls(
+pub async fn merge_pull(
     app: AppHandle,
-    account_id: String,
-    project: String,
-    state: StateFilter,
-    page: u32,
-) -> Result<Page<Pull>> {
-    open_forge(app, account_id)
+    link: Target,
+    number: u64,
+    method: MergeMethod,
+    head: String,
+    delete_source: bool,
+) -> Result<Merged> {
+    link.open(app)
         .await?
-        .pulls(&project, state, page)
+        .merge(&link.project, number, method, &head, delete_source)
         .await
+}
+
+#[tauri::command]
+pub async fn set_pull_state(app: AppHandle, link: Target, number: u64, open: bool) -> Result<()> {
+    link.open(app)
+        .await?
+        .set_pull_open(&link.project, number, open)
+        .await
+}
+
+#[tauri::command]
+pub async fn list_checks(app: AppHandle, link: Target, sha: String) -> Result<Vec<Check>> {
+    link.open(app).await?.checks(&link.project, &sha).await
+}
+
+#[tauri::command]
+pub async fn recent_checks(app: AppHandle, link: Target) -> Result<HashMap<String, CheckState>> {
+    link.open(app).await?.recent_checks(&link.project).await
+}
+
+#[tauri::command]
+pub async fn open_items(app: AppHandle, link: Target) -> Result<Vec<Item>> {
+    link.open(app).await?.open_items(&link.project).await
 }
 
 #[tauri::command]
