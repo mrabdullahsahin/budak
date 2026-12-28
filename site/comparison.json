@@ -10,7 +10,9 @@
       ["yes", { "en": "Free", "tr": "Ücretsiz" }] ] },
     { "short": true, "name": { "en": "Private repositories at work without paying", "tr": "İşte özel repolarla ücretsiz kullanım" }, "values": [
       "yes", "no", "no", "no", "yes", "yes" ] },
-    { "short": true, "name": { "en": "Commit, merge and push", "tr": "Commit, merge ve push" }, "values": [
+    { "short": true, "name": { "en": "Commit, pull and push", "tr": "Commit, pull ve push" }, "values": [
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Rebase", "tr": "Rebase" }, "values": [
       ["no", { "en": "Not yet", "tr": "Henüz yok" }], "yes", "yes", "yes", "yes", "yes" ] },
     { "short": true, "name": { "en": "Create issues inside the app", "tr": "Uygulama içinden issue açma" }, "values": [
       "yes",

@@ -23,6 +23,12 @@
 </section>
 
 <section class="wide">
+<h2>Tam istediğini commit'le</h2>
+<p>Sonraki commit'e dosyanın tamamını ya da yalnızca birbiriyle ilgili satırları ekle, sonra push'la. Budak sunucundaki geçmişin üzerine asla yazmaz; hem sende hem arkadaşında yeni commit varsa birleştirmeden önce sorar.</p>
+{{shot changes "Budak'ta src/stock.py değişiklikleri; sonraki commit için üç yeni satır seçili"}}
+</section>
+
+<section class="wide">
 <h2>Issue'lar için tarayıcı açma</h2>
 <p>Issue aç, yanıtla, kapat, yeniden aç. GitHub ve GitLab Budak'ta aynı görünür; iş projesinden kendi projene geçmek tek tık.</p>
 {{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
@@ -46,14 +52,14 @@
 
 <section class="wide">
 <h2>Diğerleriyle karşılaştırma</h2>
-<p>Budak henüz genç. Bugün aynı uygulamada commit ve merge yapman gerekiyorsa başka bir istemci işini daha iyi görür; tabloda da öyle yazıyor.</p>
+<p>Budak henüz genç. Git uygulamanda her gün rebase yapıyor veya çakışma çözüyorsan şimdilik başka bir istemci işini daha iyi görür; tabloda da öyle yazıyor.</p>
 {{comparison short}}
 <p><a href="{{link compare}}">Tam karşılaştırma, kaynaklar ve hangisini seçmelisin</a></p>
 </section>
 
 <section>
 <h2>Henüz yapmadıkları</h2>
-<p>Bu 0.1 sürümü. Repolarını okur ama commit, merge veya push yapmaz. Sırada bunlar, ardından incelemeler, sonra da geçmişi düzenleyen araçlar var. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
+<p>Budak henüz dal değiştiremez ve stash yapamaz; sırada bunlar var. Ardından incelemeler, sonra rebase gibi geçmişi düzenleyen araçlar gelecek. Onlar iş kaybettirebileceği için önce geri alma yapılacak. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
 </section>
 
 <section>
@@ -70,7 +76,7 @@
 <details><summary>GitHub veya GitLab hesabı olmadan çalışır mı?</summary>
 <p>Evet. Repo listesi ve commit graph her Git reposuyla çalışır. Hesap yalnızca issue ve istekler için gerekir.</p></details>
 <details><summary>Repolarıma zarar verebilir mi?</summary>
-<p>Bu sürüm dosyalarını, commit'lerini veya dallarını değiştirmez. Repoya yazılan tek şey, Fetch'e bastığında Git'in indirdikleridir.</p></details>
+<p>Vermeyecek şekilde yapıldı. Budak dosyalarını silmez, değişikliklerini atmaz, zorla push yapmaz. Son commit'ini değiştirebilir, ama yalnızca henüz kimsede yokken. Birleştirme çakışırsa geri alır ve işini olduğu gibi bırakır.</p></details>
 <details><summary>Açarken sistemim neden uyarı veriyor?</summary>
 <p>Paketler henüz ücretli bir sertifikayla imzalı değil. Windows ve macOS'ta nasıl açacağın <a href="{{link download}}">indirme sayfasında</a> yazıyor.</p></details>
 </section>

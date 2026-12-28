@@ -23,6 +23,12 @@
 </section>
 
 <section class="wide">
+<h2>Commit exactly what you mean</h2>
+<p>Put a whole file into the next commit, or only the lines that belong together. Then push. Budak never overwrites the history on your server, and if you and a colleague both have new commits, it asks before merging.</p>
+{{shot changes "Changes of src/stock.py in Budak, with three new lines chosen for the next commit"}}
+</section>
+
+<section class="wide">
 <h2>Handle issues without opening a browser</h2>
 <p>Open an issue, answer it, close it or open it again. GitHub and GitLab look the same in Budak, so switching between a work project and a hobby project takes one click.</p>
 {{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
@@ -46,14 +52,14 @@
 
 <section class="wide">
 <h2>How it compares</h2>
-<p>Budak is young. If you need to commit and merge in the same app today, another client serves you better, and the table says so.</p>
+<p>Budak is young. If you rebase or solve conflicts in your Git app every day, another client serves you better for now, and the table says so.</p>
 {{comparison short}}
 <p><a href="{{link compare}}">Full comparison, sources and which one to choose</a></p>
 </section>
 
 <section>
 <h2>What it does not do yet</h2>
-<p>This is version 0.1. It reads your repositories but does not commit, merge or push. Those come next, followed by reviews, and then by tools that rewrite history. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
+<p>Budak cannot switch branches or stash yet; that comes next. Reviews follow, and then tools that rewrite history, such as rebase. Those can lose work, so undo comes first. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
 </section>
 
 <section>
@@ -70,7 +76,7 @@
 <details><summary>Does it work without a GitHub or GitLab account?</summary>
 <p>Yes. The repository list and commit graph work with any Git repository. You need an account only for issues and requests.</p></details>
 <details><summary>Can Budak damage my repositories?</summary>
-<p>This version does not change your files, commits or branches. The only thing it writes to a repository is what Git itself downloads when you press Fetch.</p></details>
+<p>It is built not to. Budak never deletes your files or throws away changes, and never forces a push. It can change your last commit, but only while nobody else has it. If a merge runs into a conflict, Budak undoes it and leaves your work as it was.</p></details>
 <details><summary>Why does my system warn me when I open it?</summary>
 <p>The builds are not signed with a paid certificate yet. The <a href="{{link download}}">download page</a> explains how to open Budak on Windows and macOS.</p></details>
 </section>
