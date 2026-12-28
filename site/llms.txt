@@ -1,0 +1,24 @@
+# Budak
+
+> Budak is a free desktop app for Windows, macOS and Linux that shows all of a developer's Git repositories in one window, with their commit graph, issues, and pull or merge requests. It works with GitHub, GitHub Enterprise, GitLab.com and self-hosted GitLab.
+
+- Current version: {{version}}, an early version. It reads local repositories and manages issues. It does not commit, merge or push yet.
+- Price: free, including private repositories and use at work.
+- License: PolyForm Shield 1.0.0. The source is public, but this is not an OSI open source license: competing products may not be built from it.
+- Tokens are stored in the system password store. There is no Budak server, account or telemetry.
+- Built with Tauri (Rust) and React. Interface in English and Turkish.
+- Name: Turkish for the point on a tree where a branch begins. Pronounced boo-DAHK, /buˈdak/.
+
+## Pages
+
+- [Home]({{site}}/): what Budak does, screenshots, questions and answers
+- [Comparison]({{site}}/compare/): Budak, GitKraken Desktop, SmartGit, Fork, GitHub Desktop and SourceGit, with sources and advice on which to choose
+- [Self-hosted GitLab]({{site}}/self-hosted-gitlab/): connecting a company GitLab server step by step
+- [Turkish home page]({{site}}/tr/)
+
+## Project
+
+- [Source code]({{repo}})
+- [Downloads]({{repo}}/releases)
+- [Roadmap]({{repo}}/blob/main/ROADMAP.md): what is planned and in which order
+- [Changelog]({{repo}}/blob/main/CHANGELOG.md)

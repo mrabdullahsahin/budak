@@ -6,7 +6,7 @@ RUST := cd src-tauri &&
 VERSION = $(shell node -p "require('./package.json').version")
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev build check lint test fmt notices icons version release clean
+.PHONY: help install dev build check lint test fmt notices icons site version release clean
 
 help: ## List the commands
 	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  make %-10s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -45,7 +45,11 @@ notices: node_modules ## Update THIRD_PARTY_NOTICES.md after changing dependenci
 
 icons: node_modules ## Recreate the app icons from docs/icon.svg
 	npm run tauri icon docs/icon.svg
-	rm -rf src-tauri/icons/android src-tauri/icons/ios src-tauri/icons/Square*.png src-tauri/icons/StoreLogo.png
+	rm -rf src-tauri/icons/android src-tauri/icons/ios src-tauri/icons/Square*.png src-tauri/icons/StoreLogo.png src-tauri/icons/64x64.png src-tauri/icons/icon.png
+
+site: ## Build the website and show it at http://localhost:4000/budak/
+	node site/build.mjs
+	node site/serve.mjs
 
 version: ## Set the version: make version V=0.2.0
 	@echo "$(V)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "Usage: make version V=0.2.0"; exit 1; }
@@ -64,4 +68,4 @@ release: ## Tag main with the current version and push the tag, which builds the
 	git push origin "v$(VERSION)"
 
 clean: ## Delete build output and installed packages
-	rm -rf dist node_modules src-tauri/target
+	rm -rf dist site/dist node_modules src-tauri/target

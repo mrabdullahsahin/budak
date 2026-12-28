@@ -1,0 +1,38 @@
+{
+  "products": ["Budak", "GitKraken Desktop", "SmartGit", "Fork", "GitHub Desktop", "SourceGit"],
+  "rows": [
+    { "short": true, "name": { "en": "Price", "tr": "Fiyat" }, "values": [
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }],
+      ["part", { "en": "Free, or from $48 per user a year", "tr": "Ücretsiz ya da kişi başı yılda 48 dolardan" }],
+      ["part", { "en": "Free for non-commercial use, otherwise $59 per user a year", "tr": "Ticari olmayan kullanımda ücretsiz, yoksa kişi başı yılda 59 dolar" }],
+      ["part", { "en": "$59.99, free evaluation", "tr": "59,99 dolar, ücretsiz deneme" }],
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }],
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }] ] },
+    { "short": true, "name": { "en": "Private repositories at work without paying", "tr": "İşte özel repolarla ücretsiz kullanım" }, "values": [
+      "yes", "no", "no", "no", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Commit, merge and push", "tr": "Commit, merge ve push" }, "values": [
+      ["no", { "en": "Not yet", "tr": "Henüz yok" }], "yes", "yes", "yes", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Create issues inside the app", "tr": "Uygulama içinden issue açma" }, "values": [
+      "yes",
+      ["part", { "en": "Paid plans; free plan is view only", "tr": "Ücretli planda; ücretsiz planda yalnızca görüntüleme" }],
+      "", "",
+      ["no", { "en": "Opens the browser", "tr": "Tarayıcıyı açar" }],
+      "" ] },
+    { "short": true, "name": { "en": "Connect to your own GitLab server", "tr": "Kendi GitLab sunucuna bağlanma" }, "values": [
+      "yes", "yes",
+      ["part", { "en": "Commercial license", "tr": "Ticari lisansla" }],
+      "", "",
+      ["part", { "en": "Starts merge requests", "tr": "Merge request başlatır" }] ] },
+    { "name": { "en": "Review pull requests inside the app", "tr": "Uygulama içinde pull request inceleme" }, "values": [
+      ["no", { "en": "Lists them only", "tr": "Yalnızca listeler" }], "yes", "yes", "",
+      ["no", { "en": "On GitHub", "tr": "GitHub'da" }],
+      "" ] },
+    { "name": { "en": "Commit graph", "tr": "Commit graph" }, "values": [ "yes", "yes", "yes", "yes", "", "yes" ] },
+    { "name": { "en": "Windows and macOS", "tr": "Windows ve macOS" }, "values": [ "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Linux", "tr": "Linux" }, "values": [ "yes", "yes", "yes", "no", ["no", { "en": "Community build", "tr": "Topluluk sürümü" }], "yes" ] },
+    { "name": { "en": "Source code", "tr": "Kaynak kodu" }, "values": [
+      ["part", { "en": "Public, PolyForm Shield", "tr": "Açık, PolyForm Shield" }],
+      ["no", { "en": "Closed", "tr": "Kapalı" }], ["no", { "en": "Closed", "tr": "Kapalı" }], ["no", { "en": "Closed", "tr": "Kapalı" }],
+      ["yes", { "en": "Open source, MIT", "tr": "Açık kaynak, MIT" }], ["yes", { "en": "Open source, MIT", "tr": "Açık kaynak, MIT" }] ] }
+  ]
+}

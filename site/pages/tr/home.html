@@ -1,0 +1,76 @@
+<!--{"title":"Budak: bütün Git repoların, dalların ve issue'ların tek pencerede","description":"Budak, üzerinde çalıştığın bütün Git repolarını commit graph'ı ve GitHub ya da GitLab issue'larıyla gösteren ücretsiz bir masaüstü uygulaması. Kendi GitLab sunucunla da çalışır."}-->
+<section class="hero">
+<h1>Bütün repoların, dalların ve issue'ların tek pencerede</h1>
+<p class="lead">Budak, projeleri aklında tutamayacağı kadar çoğalan geliştiriciler için ücretsiz bir masaüstü uygulaması. Bilgisayarındaki repoları bulur, geçmişlerini çizer, issue'larını GitHub'dan veya GitLab'dan getirir.</p>
+<p class="actions"><a class="button" href="{{repo}}/releases">Budak'ı indir</a> <a href="{{repo}}">Kaynak koduna bak</a></p>
+<p class="note">Windows, macOS ve Linux. Özel repolarda ve iş yerinde de ücretsiz.</p>
+</section>
+
+{{shot history "Budak penceresi: solda sekiz repo, sağda warehouse-api reposunun main dalına birleşen üç dallı commit graph'ı" eager}}
+
+<section id="features">
+<h2>Kaldığın yerden devam et</h2>
+<p>Projelerinin durduğu klasörü seç. Budak içindeki bütün repoları, en son çalıştığın en üstte olacak şekilde listeler. Yarım bıraktıklarını da gösterir: commit'lemediğin dosyalar, göndermediğin commit'ler, sunucuda seni bekleyenler.</p>
+</section>
+
+<section>
+<h2>Her dalın geçmişini oku</h2>
+<p>Commit graph'ta her dalın ve tag'in yeri belli; bir işin nerede başlayıp nerede birleştiğini görürsün. Bir commit seç, değiştirdiği dosyalara ve satırlara bak.</p>
+</section>
+
+<section class="wide">
+<h2>Issue'lar için tarayıcı açma</h2>
+<p>Issue aç, yanıtla, kapat, yeniden aç. GitHub ve GitLab Budak'ta aynı görünür; iş projesinden kendi projene geçmek tek tık.</p>
+{{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
+</section>
+
+<section>
+<h2>Şirketinin GitLab'ını bağla</h2>
+<p>Budak, şirketinin kendi kurduğu GitLab sunucusuna bağlanır; VPN arkasında ya da alt adreste kurulu olsa da çalışır. Bu özellik de ücretsiz. <a href="{{link gitlab}}">Kendi GitLab sunucunu bağla</a>.</p>
+</section>
+
+<section class="name" id="name">
+<h2>Adı nereden geliyor?</h2>
+<div class="tree" aria-hidden="true">
+<svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
+</div>
+<p class="say"><strong>bu·dak</strong> <span class="ipa">/buˈdak/</span></p>
+<p><button type="button" class="button" data-say="{{base}}/assets/budak-word.mp3" hidden>Adı dinle</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Cümle içinde dinle</button><noscript><a href="{{base}}/assets/budak-word.mp3">Adı dinle</a></noscript></p>
+<p>Budak, ağaçta dalın çıktığı yerdir. Git'te de yeni bir iş tam orada, dalın gövdeden ayrıldığı noktada başlar. “Dal budak salmak” ise yayılıp çoğalmak demek; projelerin de zamanla yaptığı bu.</p>
+</section>
+
+<section class="wide">
+<h2>Diğerleriyle karşılaştırma</h2>
+<p>Budak henüz genç. Bugün aynı uygulamada commit ve merge yapman gerekiyorsa başka bir istemci işini daha iyi görür; tabloda da öyle yazıyor.</p>
+{{comparison short}}
+<p><a href="{{link compare}}">Tam karşılaştırma, kaynaklar ve hangisini seçmelisin</a></p>
+</section>
+
+<section>
+<h2>Henüz yapmadıkları</h2>
+<p>Bu 0.1 sürümü. Repolarını okur ama commit, merge veya push yapmaz. Sırada bunlar, ardından incelemeler, sonra da geçmişi düzenleyen araçlar var. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
+</section>
+
+<section>
+<h2>Token'ların bilgisayarında kalır</h2>
+<p>Budak erişim token'larını sisteminin parola kasasında tutar ve her birini yalnızca ait olduğu sunucuya gönderir. Budak hesabı yok, arada bize ait bir sunucu yok, takip yok.</p>
+</section>
+
+<section class="faq">
+<h2>Sorular</h2>
+<details><summary>Budak gerçekten ücretsiz mi?</summary>
+<p>Evet. Özel repolarda ve iş yerinde de para ödemeden kullanabilirsin. Ücretli plan yok.</p></details>
+<details><summary>Budak açık kaynak mı?</summary>
+<p>Kaynak kodu herkese açık; okuyabilir, değiştirebilir ve paylaşabilirsin. PolyForm Shield lisansı, koddan rakip bir ürün çıkarılmasına izin vermez. Bu yüzden bilinen tanımıyla açık kaynak değil, “kaynağı açık” bir yazılımdır.</p></details>
+<details><summary>GitHub veya GitLab hesabı olmadan çalışır mı?</summary>
+<p>Evet. Repo listesi ve commit graph her Git reposuyla çalışır. Hesap yalnızca issue ve istekler için gerekir.</p></details>
+<details><summary>Repolarıma zarar verebilir mi?</summary>
+<p>Bu sürüm dosyalarını, commit'lerini veya dallarını değiştirmez. Repoya yazılan tek şey, Fetch'e bastığında Git'in indirdikleridir.</p></details>
+<details><summary>Açarken sistemim neden uyarı veriyor?</summary>
+<p>Paketler henüz ücretli bir sertifikayla imzalı değil. Windows ve macOS'ta nasıl açılacağı GitHub'daki kurulum notlarında yazıyor.</p></details>
+</section>
+
+<section class="end">
+<h2>Bütün projelerini bir arada gör</h2>
+<p class="actions"><a class="button" href="{{repo}}/releases">Budak'ı indir</a> <a href="{{repo}}/issues">Sorun bildir veya öneride bulun</a></p>
+</section>

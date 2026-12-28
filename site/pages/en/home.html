@@ -1,0 +1,76 @@
+<!--{"title":"Budak: all your Git repositories, branches and issues in one window","description":"Budak is a free desktop app that shows every Git repository you work on, with its commit graph and its GitHub or GitLab issues. Works with your own GitLab server."}-->
+<section class="hero">
+<h1>All your repositories, branches and issues in one window</h1>
+<p class="lead">Budak is a free desktop app for developers with more projects than they can keep in their head. It finds the repositories on your computer, draws their history and brings in their issues from GitHub or GitLab.</p>
+<p class="actions"><a class="button" href="{{repo}}/releases">Download Budak</a> <a href="{{repo}}">See the source on GitHub</a></p>
+<p class="note">Windows, macOS and Linux. Free for private repositories and at work.</p>
+</section>
+
+{{shot history "Budak with eight repositories on the left and the commit graph of warehouse-api on the right, showing three branches merging into main" eager}}
+
+<section id="features">
+<h2>Pick up where you left off</h2>
+<p>Choose the folder that holds your projects. Budak lists every repository in it, the latest one first, and shows what you left behind: files you have not committed, commits you have not pushed, and work waiting on the server.</p>
+</section>
+
+<section>
+<h2>Read the history of any branch</h2>
+<p>Every branch and tag has its own line in the commit graph, so you can see where work started and where it was merged. Select a commit to see the files it changed and the exact lines.</p>
+</section>
+
+<section class="wide">
+<h2>Handle issues without opening a browser</h2>
+<p>Open an issue, answer it, close it or open it again. GitHub and GitLab look the same in Budak, so switching between a work project and a hobby project takes one click.</p>
+{{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
+</section>
+
+<section>
+<h2>Bring your company's GitLab</h2>
+<p>Budak connects to a GitLab server that your company runs, including one inside a VPN or installed under a sub-path. This is part of the free app. <a href="{{link gitlab}}">Connect your own GitLab server</a>.</p>
+</section>
+
+<section class="name" id="name">
+<h2>How do you say Budak?</h2>
+<div class="tree" aria-hidden="true">
+<svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
+</div>
+<p class="say"><strong lang="tr">bu·dak</strong> <span>boo-<b>DAHK</b></span> <span class="ipa">/buˈdak/</span></p>
+<p><button type="button" class="button" data-say="{{base}}/assets/budak-word.mp3" hidden>Hear the name</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Hear it in a Turkish sentence</button><noscript><a href="{{base}}/assets/budak-word.mp3">Hear the name</a></noscript></p>
+<p><em>Budak</em> is Turkish for the point on a tree where a branch begins. The sentence you can hear, <span lang="tr">“Budak, ağaçta dalın çıktığı yerdir”</span>, says just that. In Git, that point is where new work starts.</p>
+</section>
+
+<section class="wide">
+<h2>How it compares</h2>
+<p>Budak is young. If you need to commit and merge in the same app today, another client serves you better, and the table says so.</p>
+{{comparison short}}
+<p><a href="{{link compare}}">Full comparison, sources and which one to choose</a></p>
+</section>
+
+<section>
+<h2>What it does not do yet</h2>
+<p>This is version 0.1. It reads your repositories but does not commit, merge or push. Those come next, followed by reviews, and then by tools that rewrite history. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
+</section>
+
+<section>
+<h2>Your tokens stay on your computer</h2>
+<p>Budak keeps access tokens in the password store of your system and sends each one only to the server it belongs to. There is no Budak account, no server of ours in between, and no tracking.</p>
+</section>
+
+<section class="faq">
+<h2>Questions</h2>
+<details><summary>Is Budak really free?</summary>
+<p>Yes. You can use it for private repositories and at work without paying. There is no paid plan.</p></details>
+<details><summary>Is Budak open source?</summary>
+<p>The source code is public and you can read, change and share it. The license, PolyForm Shield, does not allow anyone to build a competing product from it, so it is not open source by the usual definition. “Source-available” is the accurate term.</p></details>
+<details><summary>Does it work without a GitHub or GitLab account?</summary>
+<p>Yes. The repository list and commit graph work with any Git repository. You need an account only for issues and requests.</p></details>
+<details><summary>Can Budak damage my repositories?</summary>
+<p>This version does not change your files, commits or branches. The only thing it writes to a repository is what Git itself downloads when you press Fetch.</p></details>
+<details><summary>Why does my system warn me when I open it?</summary>
+<p>The builds are not signed with a paid certificate yet. The installation notes on GitHub explain how to open Budak on Windows and macOS.</p></details>
+</section>
+
+<section class="end">
+<h2>See all your projects at once</h2>
+<p class="actions"><a class="button" href="{{repo}}/releases">Download Budak</a> <a href="{{repo}}/issues">Report a problem or suggest something</a></p>
+</section>
