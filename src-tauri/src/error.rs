@@ -1,0 +1,60 @@
+use serde::Serialize;
+
+/// `kind` lets the interface show a translated hint; `message` is the raw detail.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppError {
+    pub kind: Kind,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Git,
+    GitMissing,
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    RateLimited,
+    Network,
+    Keychain,
+    Invalid,
+    Other,
+}
+
+pub type Result<T> = std::result::Result<T, AppError>;
+
+impl AppError {
+    pub fn new(kind: Kind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<reqwest::Error> for AppError {
+    fn from(e: reqwest::Error) -> Self {
+        // reqwest hides the useful part (DNS, certificate) in the source chain.
+        let mut message = e.to_string();
+        let mut source = std::error::Error::source(&e);
+        while let Some(s) = source {
+            message.push_str(": ");
+            message.push_str(&s.to_string());
+            source = s.source();
+        }
+        Self::new(Kind::Network, message)
+    }
+}
+
+impl From<keyring::Error> for AppError {
+    fn from(e: keyring::Error) -> Self {
+        Self::new(Kind::Keychain, e.to_string())
+    }
+}
+
+impl From<std::io::Error> for AppError {
+    fn from(e: std::io::Error) -> Self {
+        Self::new(Kind::Other, e.to_string())
+    }
+}

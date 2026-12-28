@@ -1,0 +1,277 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, type AppError, asError, type Config, type Repo, type Summary } from "./api";
+import { History } from "./History";
+import { ago, LanguageContext, pickLanguage, useText } from "./i18n";
+import { Issues } from "./Issues";
+import { Pulls } from "./Pulls";
+import { Settings } from "./Settings";
+import { ErrorNote } from "./ui";
+
+const PARALLEL = 6;
+
+export function App() {
+  const [config, setConfig] = useState<Config | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
+  useEffect(() => {
+    api.config().then(setConfig, (e: unknown) => setError(asError(e)));
+  }, []);
+  const language = pickLanguage(config?.language ?? null);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  return (
+    <LanguageContext value={language}>
+      {error && <ErrorNote error={error} />}
+      {config && <Workspace config={config} setConfig={setConfig} />}
+    </LanguageContext>
+  );
+}
+
+type Entry = Summary | AppError;
+const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
+
+function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Config) => void }) {
+  const { t } = useText();
+  const [repos, setRepos] = useState<Repo[] | null>(null);
+  const [entries, setEntries] = useState<Record<string, Entry>>({});
+  const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [settings, setSettings] = useState<{ host: string | null } | null>(null);
+  const [version, setVersion] = useState(0);
+  const [error, setError] = useState<AppError | null>(null);
+  const run = useRef(0);
+
+  const readOne = useCallback(async (path: string) => {
+    const entry: Entry = await api.summary(path).catch(asError);
+    setEntries((old) => ({ ...old, [path]: entry }));
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const id = ++run.current;
+    try {
+      const found = await api.scan();
+      if (id !== run.current) return;
+      setRepos(found);
+      setVersion((v) => v + 1);
+      const queue = [...found];
+      const worker = async () => {
+        for (let r = queue.shift(); r && id === run.current; r = queue.shift()) await readOne(r.path);
+      };
+      await Promise.all(Array.from({ length: PARALLEL }, worker));
+    } catch (e) {
+      setError(asError(e));
+    }
+  }, [readOne]);
+
+  // Accounts decide which repositories have issues, so they matter here too.
+  useEffect(() => void refresh(), [refresh, config.folders, config.accounts]);
+
+  // Work done in a terminal or editor shows up when the window is used again.
+  useEffect(() => {
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
+
+  const addFolder = async () => {
+    try {
+      const path = await open({ directory: true });
+      if (path) setConfig(await api.addFolder(path));
+    } catch (e) {
+      setError(asError(e));
+    }
+  };
+
+  const visible = useMemo(() => {
+    const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return (repos ?? []).filter((r) => {
+      const text = `${r.name} ${r.path}`.toLocaleLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [repos, filter]);
+  const repo = repos?.find((r) => r.path === selected);
+
+  return (
+    <div className="app">
+      <nav className="sidebar" aria-label={t("repositories")}>
+        <input
+          type="search"
+          placeholder={t("filter")}
+          aria-label={t("filter")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <ul>
+          {visible.map((r) => (
+            <RepoRow
+              key={r.path}
+              repo={r}
+              entry={entries[r.path]}
+              selected={r.path === selected}
+              onSelect={() => setSelected(r.path)}
+            />
+          ))}
+        </ul>
+        {config.folders.length > 0 && repos && !visible.length && (
+          <p className="quiet pad">{t(repos.length ? "noMatch" : "noRepos")}</p>
+        )}
+        <footer>
+          <button onClick={() => setSettings({ host: null })}>{t("settings")}</button>
+          <button onClick={() => void refresh()}>{t("refresh")}</button>
+        </footer>
+      </nav>
+      <main>
+        {error && <ErrorNote error={error} onRetry={() => (setError(null), void refresh())} />}
+        {repo ? (
+          <RepoView
+            key={repo.path}
+            repo={repo}
+            entry={entries[repo.path]}
+            version={version}
+            onFetched={async () => {
+              await readOne(repo.path);
+              setVersion((v) => v + 1);
+            }}
+            onConnect={(host) => setSettings({ host })}
+          />
+        ) : (
+          <div className="blank">
+            <p>{t(config.folders.length ? "pickRepo" : "noFolders")}</p>
+            {!config.folders.length && (
+              <button className="primary" onClick={() => void addFolder()}>
+                {t("addFolder")}
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+      {settings && (
+        <Settings
+          config={config}
+          host={settings.host}
+          onChange={setConfig}
+          onAddFolder={() => void addFolder()}
+          onClose={() => setSettings(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function RepoRow(props: { repo: Repo; entry: Entry | undefined; selected: boolean; onSelect: () => void }) {
+  const { t, language } = useText();
+  const { repo, entry } = props;
+  return (
+    <li>
+      <button className="repo" aria-current={props.selected} onClick={props.onSelect} title={repo.path}>
+        <span className="name">{repo.name}</span>
+        {isSummary(entry) && entry.lastCommitAt && <span className="when">{ago(entry.lastCommitAt, language)}</span>}
+        <span className="branch">{isSummary(entry) ? (entry.branch ?? t("detached")) : (entry?.message ?? "")}</span>
+        {isSummary(entry) && <Counts s={entry} />}
+      </button>
+    </li>
+  );
+}
+
+function Counts({ s }: { s: Summary }) {
+  const { t } = useText();
+  return (
+    <span className="counts">
+      {s.behind > 0 && <span>↓{s.behind}</span>}
+      {s.ahead > 0 && <span>↑{s.ahead}</span>}
+      {s.changed > 0 && (
+        <span className={s.conflicted ? "conflict" : "dirty"} title={t("changedFiles", { n: s.changed })}>
+          ●{s.changed}
+        </span>
+      )}
+    </span>
+  );
+}
+
+type Tab = "history" | "issues" | "pulls";
+
+interface RepoViewProps {
+  repo: Repo;
+  entry: Entry | undefined;
+  version: number;
+  onFetched: () => Promise<void>;
+  onConnect: (host: string) => void;
+}
+
+function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps) {
+  const { t } = useText();
+  const [tab, setTab] = useState<Tab>("history");
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
+  const summary = isSummary(entry) ? entry : null;
+
+  // Each refresh returns a new object; keep the old one so open lists do not reload.
+  const linkKey = JSON.stringify(summary?.link ?? null);
+  const link = useMemo(() => JSON.parse(linkKey) as Summary["link"], [linkKey]);
+
+  const fetchNow = async () => {
+    setFetching(true);
+    setError(null);
+    try {
+      await api.fetch(repo.path);
+      await onFetched();
+    } catch (e) {
+      setError(asError(e));
+    }
+    setFetching(false);
+  };
+
+  const tabs: [Tab, string][] = [
+    ["history", t("history")],
+    ["issues", t("issues")],
+    ["pulls", t(link?.kind === "gitlab" ? "mergeRequests" : "pulls")],
+  ];
+
+  return (
+    <>
+      <header className="repo-head">
+        <h1>{repo.name}</h1>
+        {summary && (
+          <p>
+            <span className="branch">{summary.branch ?? t("detached")}</span>
+            {summary.behind > 0 && <span>↓{summary.behind}</span>}
+            {summary.ahead > 0 && <span>↑{summary.ahead}</span>}
+            {summary.changed > 0 && <span className="dirty">{t("changedFiles", { n: summary.changed })}</span>}
+            {summary.conflicted > 0 && <span className="conflict">{t("conflicts", { n: summary.conflicted })}</span>}
+          </p>
+        )}
+        {summary?.remote && (
+          <button disabled={fetching} onClick={() => void fetchNow()}>
+            {t(fetching ? "fetching" : "fetch")}
+          </button>
+        )}
+      </header>
+      <div className="tabs" role="tablist">
+        {tabs.map(([id, name]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {error && <ErrorNote error={error} />}
+      {tab === "history" ? (
+        <History path={repo.path} version={version} />
+      ) : link ? (
+        tab === "issues" ? <Issues link={link} /> : <Pulls link={link} />
+      ) : (
+        summary && (
+          <div className="blank">
+            <p>{summary.remote ? t("noAccount", { host: summary.remote.host }) : t("noRemote")}</p>
+            {summary.remote && (
+              <button className="primary" onClick={() => onConnect(summary.remote!.host)}>
+                {t("connect")}
+              </button>
+            )}
+          </div>
+        )
+      )}
+    </>
+  );
+}
