@@ -42,13 +42,30 @@ pub fn get_config(app: AppHandle) -> Result<Config> {
     config::load(&config_path(&app)?)
 }
 
+/// Returns `None` if the user closes the dialog without choosing.
 #[tauri::command]
-pub fn add_folder(app: AppHandle, lock: State<ConfigLock>, path: String) -> Result<Config> {
+pub async fn pick_folder(app: AppHandle, lock: State<'_, ConfigLock>) -> Result<Option<Config>> {
+    let other = |e: String| AppError::new(Kind::Other, e);
+    let (send, receive) = std::sync::mpsc::channel();
+    // macOS and GTK only allow dialogs to be created on the main thread.
+    app.run_on_main_thread(move || {
+        let dialog = rfd::AsyncFileDialog::new().pick_folder();
+        tauri::async_runtime::spawn(async move {
+            let _ = send.send(dialog.await);
+        });
+    })
+    .map_err(|e| other(e.to_string()))?;
+    let chosen = blocking(move || receive.recv().map_err(|e| other(e.to_string()))).await?;
+    let Some(folder) = chosen else {
+        return Ok(None);
+    };
+    let path = folder.path().to_string_lossy().into_owned();
     edit_config(&app, &lock, |c| {
         if !c.folders.contains(&path) {
             c.folders.push(path);
         }
     })
+    .map(Some)
 }
 
 #[tauri::command]
@@ -115,6 +132,8 @@ pub struct RepoSummary {
     #[serde(flatten)]
     git: git::Summary,
     remote: Option<Remote>,
+    /// The project's page on the server.
+    web_url: Option<String>,
     link: Option<Link>,
 }
 
@@ -125,16 +144,27 @@ pub async fn repo_summary(app: AppHandle, path: String) -> Result<RepoSummary> {
         let mut git = git::summary(Path::new(&path))?;
         // Remote URLs sometimes contain a password; only the parsed form is passed on.
         let remote = git.remote_url.take().and_then(|u| remote::parse(&u));
-        let link = remote.as_ref().and_then(|r| {
-            accounts.iter().find_map(|a| {
-                Some(Link {
-                    account_id: a.id.clone(),
-                    kind: a.kind,
-                    project: remote::project_for(r, a)?,
-                })
-            })
+        let found = remote.as_ref().and_then(|r| {
+            accounts
+                .iter()
+                .find_map(|a| Some((a, remote::project_for(r, a)?)))
         });
-        Ok(RepoSummary { git, remote, link })
+        let web_url = match (&found, &remote) {
+            (Some((account, project)), _) => Some(format!("{}/{project}", account.base_url)),
+            (None, Some(r)) => Some(format!("https://{}/{}", r.host, r.path)),
+            (None, None) => None,
+        };
+        let link = found.map(|(account, project)| Link {
+            account_id: account.id.clone(),
+            kind: account.kind,
+            project,
+        });
+        Ok(RepoSummary {
+            git,
+            remote,
+            web_url,
+            link,
+        })
     })
     .await
 }
@@ -256,4 +286,14 @@ pub async fn list_pulls(
         .await?
         .pulls(&project, state, page)
         .await
+}
+
+#[tauri::command]
+pub fn open_url(url: String) -> Result<()> {
+    // The address comes from a server, so it must not be able to name a file or a program.
+    let url = url::Url::parse(&url).map_err(|e| AppError::new(Kind::Invalid, e.to_string()))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(AppError::new(Kind::Invalid, "not a web address"));
+    }
+    Ok(open::that_detached(url.as_str())?)
 }

@@ -5,6 +5,13 @@ const en = {
   filter: "Filter repositories",
   settings: "Settings",
   refresh: "Refresh",
+  sort: "Sort",
+  sortRecent: "Latest first",
+  sortName: "By name",
+  sortChanged: "Changed first",
+  addAccount: "Add account",
+  close: "Close",
+  noAccounts: "Add GitHub or GitLab to see issues and requests. The commit graph works without an account.",
   noFolders: "Add the folder that holds your projects and Budak lists every repository inside it.",
   addFolder: "Add folder",
   noRepos: "No Git repositories in these folders.",
@@ -85,6 +92,13 @@ const tr: Record<Key, string> = {
   filter: "Repo ara",
   settings: "Ayarlar",
   refresh: "Yenile",
+  sort: "Sırala",
+  sortRecent: "Son çalışılan",
+  sortName: "Ada göre",
+  sortChanged: "Değişen önce",
+  addAccount: "Hesap ekle",
+  close: "Kapat",
+  noAccounts: "Issue ve istekleri görmek için GitHub veya GitLab ekle. Commit graph hesap olmadan da çalışır.",
   noFolders: "Projelerinin durduğu klasörü ekle, Budak içindeki bütün repoları listelesin.",
   addFolder: "Klasör ekle",
   noRepos: "Bu klasörlerde Git reposu yok.",
@@ -177,18 +191,26 @@ export function useText() {
 }
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31_536_000],
-  ["month", 2_592_000],
-  ["week", 604_800],
   ["day", 86_400],
   ["hour", 3600],
   ["minute", 60],
 ];
 
-/** "3 days ago", from a Unix time in seconds or an ISO date. */
-export function ago(when: number | string, language: Language): string {
+const WEEK = 604_800;
+
+/** "3 days ago" within a week, then the date: "last year" on every row says nothing. */
+export function ago(when: number | string, language: Language, now = Date.now()): string {
   const seconds = typeof when === "number" ? when : Date.parse(when) / 1000;
-  const diff = seconds - Date.now() / 1000;
+  const diff = seconds - now / 1000;
+  if (Math.abs(diff) >= WEEK) {
+    const date = new Date(seconds * 1000);
+    const sameYear = date.getFullYear() === new Date(now).getFullYear();
+    return date.toLocaleDateString(language, {
+      day: "numeric",
+      month: "short",
+      year: sameYear ? undefined : "numeric",
+    });
+  }
   const format = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
   for (const [unit, size] of UNITS) {
     if (Math.abs(diff) >= size) return format.format(Math.trunc(diff / size), unit);

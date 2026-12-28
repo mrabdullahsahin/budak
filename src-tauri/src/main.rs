@@ -1,6 +1,38 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+mod config;
+mod error;
+mod forge;
+mod git;
+mod remote;
+mod secrets;
+
 fn main() {
-    budak_lib::run()
+    tauri::Builder::default()
+        .manage(config::ConfigLock::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::pick_folder,
+            commands::remove_folder,
+            commands::set_language,
+            commands::add_account,
+            commands::remove_account,
+            commands::scan_repos,
+            commands::repo_summary,
+            commands::repo_log,
+            commands::commit_files,
+            commands::commit_diff,
+            commands::fetch_repo,
+            commands::list_issues,
+            commands::create_issue,
+            commands::set_issue_state,
+            commands::list_comments,
+            commands::add_comment,
+            commands::list_pulls,
+            commands::open_url,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Budak");
 }

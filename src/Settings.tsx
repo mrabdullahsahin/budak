@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type AppError, asError, type Config, type ForgeKind } from "./api";
 import { type Language, languages, useText } from "./i18n";
-import { ErrorNote, WebLink } from "./ui";
+import { ErrorNote, Icon, WebLink } from "./ui";
 
 interface Props {
   config: Config;
@@ -16,7 +16,13 @@ export function Settings({ config, host, onChange, onAddFolder, onClose }: Props
   const { t, language } = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<AppError | null>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  const [adding, setAdding] = useState(host !== null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+    // Otherwise the browser highlights the first button.
+    heading.current?.focus();
+  }, []);
 
   const apply = (change: Promise<Config>) => {
     setError(null);
@@ -25,51 +31,86 @@ export function Settings({ config, host, onChange, onAddFolder, onClose }: Props
 
   return (
     <dialog ref={dialog} onClose={onClose} aria-label={t("settings")}>
-      <header className="bar">
-        <h1>{t("settings")}</h1>
-        <button onClick={() => dialog.current?.close()}>{t("done")}</button>
+      <header>
+        <h1 ref={heading} tabIndex={-1}>
+          {t("settings")}
+        </h1>
+        <button className="plain-icon" onClick={() => dialog.current?.close()} aria-label={t("close")} title={t("close")}>
+          <Icon name="close" />
+        </button>
       </header>
       {error && <ErrorNote error={error} />}
 
-      <h2>{t("folders")}</h2>
-      <ul className="plain">
-        {config.folders.map((f) => (
-          <li key={f}>
-            <span className="grow">{f}</span>
-            <button onClick={() => apply(api.removeFolder(f))}>{t("remove")}</button>
-          </li>
-        ))}
-      </ul>
-      <button onClick={onAddFolder}>{t("addFolder")}</button>
+      <section>
+        <div className="bar">
+          <h2>{t("folders")}</h2>
+          <button onClick={onAddFolder}>{t("addFolder")}</button>
+        </div>
+        <ul className="plain">
+          {config.folders.map((f) => (
+            <li key={f}>
+              <span className="grow">{f}</span>
+              <button className="link" onClick={() => apply(api.removeFolder(f))}>
+                {t("remove")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <h2>{t("accounts")}</h2>
-      <ul className="plain">
-        {config.accounts.map((a) => (
-          <li key={a.id}>
-            <span className="grow">
-              {a.login} <span className="quiet">{a.baseUrl.replace(/^https:\/\//, "")}</span>
-            </span>
-            <button onClick={() => apply(api.removeAccount(a.id))}>{t("remove")}</button>
-          </li>
-        ))}
-      </ul>
-      <AccountForm key={config.accounts.length} host={host} onAdded={onChange} />
+      <section>
+        <div className="bar">
+          <h2>{t("accounts")}</h2>
+          {!adding && <button onClick={() => setAdding(true)}>{t("addAccount")}</button>}
+        </div>
+        {!config.accounts.length && !adding && <p className="quiet">{t("noAccounts")}</p>}
+        <ul className="plain">
+          {config.accounts.map((a) => (
+            <li key={a.id}>
+              <span className="grow">
+                <strong>{a.login}</strong> <span className="quiet">{a.baseUrl.replace(/^https:\/\//, "")}</span>
+              </span>
+              <button className="link" onClick={() => apply(api.removeAccount(a.id))}>
+                {t("remove")}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {adding && (
+          <AccountForm
+            host={host}
+            onCancel={() => setAdding(false)}
+            onAdded={(next) => {
+              setAdding(false);
+              onChange(next);
+            }}
+          />
+        )}
+      </section>
 
-      <h2>{t("language")}</h2>
-      <div className="segmented" role="group">
+      <section className="bar">
+        <h2>{t("language")}</h2>
+        <div className="segmented" role="group" aria-label={t("language")}>
         {(Object.keys(languages) as Language[]).map((l) => (
           <button key={l} lang={l} aria-pressed={l === language} onClick={() => apply(api.setLanguage(l))}>
             {languages[l]}
           </button>
         ))}
-      </div>
+        </div>
+      </section>
     </dialog>
   );
 }
 
 const DEFAULTS: Record<ForgeKind, string> = { github: "https://github.com", gitlab: "https://gitlab.com" };
 
-function AccountForm({ host, onAdded }: { host: string | null; onAdded: (config: Config) => void }) {
+interface FormProps {
+  host: string | null;
+  onCancel: () => void;
+  onAdded: (config: Config) => void;
+}
+
+function AccountForm({ host, onCancel, onAdded }: FormProps) {
   const { t } = useText();
   const [kind, setKind] = useState<ForgeKind>(host && host !== "github.com" ? "gitlab" : "github");
   const [server, setServer] = useState(host ? `https://${host}` : DEFAULTS.github);
@@ -88,11 +129,10 @@ function AccountForm({ host, onAdded }: { host: string | null; onAdded: (config:
     setError(null);
     try {
       onAdded(await api.addAccount(kind, server, token));
-      setToken("");
     } catch (e) {
       setError(asError(e));
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const base = (server.includes("://") ? server : `https://${server}`).trim().replace(/\/+$/, "");
@@ -133,6 +173,10 @@ function AccountForm({ host, onAdded }: { host: string | null; onAdded: (config:
       {error && <ErrorNote error={error} />}
       <div className="actions">
         <WebLink url={tokenPage}>{t("createToken")}</WebLink>
+        <span className="grow" />
+        <button type="button" onClick={onCancel}>
+          {t("cancel")}
+        </button>
         <button className="primary" disabled={saving || !token.trim()}>
           {t(saving ? "connecting" : "add")}
         </button>

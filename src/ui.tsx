@@ -1,6 +1,5 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type AppError, asError, type Page } from "./api";
+import { api, type AppError, asError, type Page } from "./api";
 import { type Key, useText } from "./i18n";
 
 export function ErrorNote({ error, onRetry }: { error: AppError; onRetry?: () => void }) {
@@ -16,9 +15,26 @@ export function ErrorNote({ error, onRetry }: { error: AppError; onRetry?: () =>
 
 export function WebLink({ url, children }: { url: string; children: React.ReactNode }) {
   return (
-    <button type="button" className="link" onClick={() => void openUrl(url)}>
+    <button type="button" className="link" onClick={() => void api.openUrl(url)}>
       {children}
     </button>
+  );
+}
+
+const ICONS = {
+  settings: "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M6 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0",
+  refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6",
+  fetch: "M12 4v11m-5-5l5 5l5-5M5 20h14",
+  external: "M10 6H6v12h12v-4M13 5h6v6M19 5l-8 8",
+  branch: "M7 4v16M7 15c0-5 10-2 10-8M14.500 6.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0",
+  close: "M6 6l12 12M18 6L6 18",
+};
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

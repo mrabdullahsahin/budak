@@ -1,8 +1,8 @@
 // Writes THIRD_PARTY_NOTICES.md: the license texts of everything that ships inside Budak.
 // Needs `cargo install cargo-about --locked --features cli` once. Run with `npm run notices`.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const run = (command, args) =>
   execFileSync(command, args, { cwd: "src-tauri", encoding: "utf8", maxBuffer: 1 << 28 });
@@ -26,20 +26,13 @@ const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
 for (const [path, info] of Object.entries(lock.packages)) {
   if (!path || info.dev || info.optional) continue;
   const name = `${path.replace(/^.*node_modules\//, "")} ${info.version} (npm)`;
-  // Tauri's packages offer MIT or Apache-2.0; its plugins leave out the text that the API package has.
-  const isTauri = path.startsWith("node_modules/@tauri-apps/");
-  const dir = isTauri ? "node_modules/@tauri-apps/api" : path;
-  const file = readdirSync(dir).find((f) => (isTauri ? f === "LICENSE-MIT" : /^licen[sc]e(\.|$)/i.test(f)));
+  // Packages under "MIT or Apache-2.0" are used under MIT.
+  const files = readdirSync(path);
+  const mit = files.find((f) => f === "LICENSE-MIT");
+  const file = mit ?? files.find((f) => /^licen[sc]e(\.|$)/i.test(f));
   if (!file) throw new Error(`${path} has no license file`);
-  add(isTauri ? "MIT" : info.license, readFileSync(join(dir, file), "utf8"), name);
+  add(mit ? "MIT" : info.license, readFileSync(join(path, file), "utf8"), name);
 }
-
-// The Linux build links the D-Bus C library, whose license is not in the crate metadata.
-const metadata = JSON.parse(run("cargo", ["metadata", "--format-version", "1", "--locked"]));
-const dbus = metadata.packages.find((p) => p.name === "libdbus-sys");
-const copying = dbus && join(dirname(dbus.manifest_path), "vendor/dbus/COPYING");
-if (!copying || !existsSync(copying)) throw new Error("D-Bus license not found");
-add("AFL-2.1 OR GPL-2.0-or-later", readFileSync(copying, "utf8"), "libdbus (Linux only, used under AFL-2.1)");
 
 const sorted = [...groups.values()].sort((a, b) => a.id.localeCompare(b.id) || b.names.size - a.names.size);
 const sections = sorted.map(({ id, text, names }) => {

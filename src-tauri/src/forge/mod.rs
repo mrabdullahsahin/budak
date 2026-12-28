@@ -239,11 +239,64 @@ fn next_page(res: &Response) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-    use wiremock::{
-        matchers::{body_json, header as has_header, method, path, query_param},
-        Mock, MockServer, ResponseTemplate,
+    use serde_json::{json, Value};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        thread::JoinHandle,
     };
+    use tauri::async_runtime::block_on;
+
+    /// Answers one request and returns it, so a test can check what was sent.
+    fn serve(status: &str, headers: &str, body: Value) -> (String, JoinHandle<Request>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let body = body.to_string();
+        let answer = format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n{headers}\r\n{body}",
+            body.len()
+        );
+        let thread = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut request = Request {
+                line: line.trim().to_owned(),
+                ..Request::default()
+            };
+            let mut length = 0;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                let Some((name, value)) = header.trim().split_once(": ") else {
+                    break;
+                };
+                match name.to_ascii_lowercase().as_str() {
+                    "authorization" => request.authorization = value.to_owned(),
+                    "content-length" => length = value.parse().unwrap(),
+                    _ => {}
+                }
+            }
+            let mut sent = vec![0; length];
+            reader.read_exact(&mut sent).unwrap();
+            request.body = serde_json::from_slice(&sent).unwrap_or_default();
+            reader.get_mut().write_all(answer.as_bytes()).unwrap();
+            request
+        });
+        (url, thread)
+    }
+
+    #[derive(Default)]
+    struct Request {
+        line: String,
+        authorization: String,
+        body: Value,
+    }
+
+    fn forge(kind: ForgeKind, url: &str) -> Forge {
+        Forge::new(kind, url, "tok".into())
+    }
 
     #[test]
     fn base_urls() {
@@ -256,13 +309,8 @@ mod tests {
         assert!(normalize_base_url("").is_err());
     }
 
-    fn forge(kind: ForgeKind, server: &MockServer) -> Forge {
-        Forge::new(kind, &server.uri(), "tok".into())
-    }
-
-    #[tokio::test]
-    async fn github_issues_skip_pull_requests_and_page() {
-        let server = MockServer::start().await;
+    #[test]
+    fn github_issues_skip_pull_requests_and_page() {
         let issue = json!({
             "number": 7, "title": "Bug", "body": null, "state": "open", "user": null,
             "labels": [{"name": "bug", "color": "d73a4a"}], "comments": 2,
@@ -271,103 +319,89 @@ mod tests {
         });
         let mut pull = issue.clone();
         pull["pull_request"] = json!({});
-        let link = format!(
-            "<{}/x?page=2>; rel=\"next\", <{}/x?page=9>; rel=\"last\"",
-            server.uri(),
-            server.uri()
-        );
-        Mock::given(method("GET"))
-            .and(path("/api/v3/repos/a/b/issues"))
-            .and(query_param("state", "open"))
-            .and(has_header("authorization", "Bearer tok"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("link", link.as_str())
-                    .set_body_json(json!([issue, pull])),
-            )
-            .mount(&server)
-            .await;
-        let page = forge(ForgeKind::Github, &server)
-            .issues("a/b", StateFilter::Open, 1)
-            .await
-            .unwrap();
+        let link = "link: <http://x/?page=2>; rel=\"next\", <http://x/?page=9>; rel=\"last\"\r\n";
+        let (url, server) = serve("200 OK", link, json!([issue, pull]));
+        let page = block_on(forge(ForgeKind::Github, &url).issues("a/b", StateFilter::Open, 1)).unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].author, "ghost");
         assert_eq!(page.items[0].labels[0].color, "#d73a4a");
         assert_eq!(page.next, Some(2));
+        let request = server.join().unwrap();
+        assert!(
+            request
+                .line
+                .starts_with("GET /api/v3/repos/a/b/issues?state=open&"),
+            "{}",
+            request.line
+        );
+        assert_eq!(request.authorization, "Bearer tok");
     }
 
-    #[tokio::test]
-    async fn gitlab_encodes_nested_groups_and_closes() {
-        let server = MockServer::start().await;
-        Mock::given(method("PUT"))
-            .and(path("/api/v4/projects/ekip%2Falt%2Fproje/issues/3"))
-            .and(body_json(json!({"state_event": "close"})))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+    #[test]
+    fn gitlab_encodes_nested_groups_and_closes() {
+        let (url, server) = serve(
+            "200 OK",
+            "",
+            json!({
                 "iid": 3, "title": "T", "description": "d", "state": "closed",
                 "author": {"username": "ayse"}, "labels": ["backend"], "user_notes_count": 0,
                 "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z", "web_url": "u"
-            })))
-            .mount(&server)
-            .await;
-        let issue = forge(ForgeKind::Gitlab, &server)
-            .set_issue_open("ekip/alt/proje", 3, false)
-            .await
-            .unwrap();
+            }),
+        );
+        let issue =
+            block_on(forge(ForgeKind::Gitlab, &url).set_issue_open("ekip/alt/proje", 3, false)).unwrap();
         assert!(!issue.open);
         assert_eq!(issue.labels[0].name, "backend");
+        let request = server.join().unwrap();
+        assert_eq!(
+            request.line,
+            "PUT /api/v4/projects/ekip%2Falt%2Fproje/issues/3 HTTP/1.1"
+        );
+        assert_eq!(request.body, json!({"state_event": "close"}));
     }
 
-    #[tokio::test]
-    async fn gitlab_merge_requests_and_system_notes() {
-        let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/api/v4/projects/g%2Fp/merge_requests"))
-            .and(query_param("state", "opened"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+    #[test]
+    fn gitlab_merge_requests() {
+        let (url, server) = serve(
+            "200 OK",
+            "",
+            json!([{
                 "iid": 1, "title": "MR", "state": "opened", "draft": true, "author": {"username": "a"},
                 "source_branch": "x", "target_branch": "main", "updated_at": "2026-01-01T00:00:00Z", "web_url": "u"
-            }])))
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path("/api/v4/projects/g%2Fp/issues/1/notes"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-                {"id": 1, "body": "closed", "system": true, "author": {"username": "a"}, "created_at": "x"},
-                {"id": 2, "body": "merhaba", "system": false, "author": {"username": "a"}, "created_at": "x"}
-            ])))
-            .mount(&server)
-            .await;
-        let f = forge(ForgeKind::Gitlab, &server);
-        let pulls = f.pulls("g/p", StateFilter::Open, 1).await.unwrap();
+            }]),
+        );
+        let pulls = block_on(forge(ForgeKind::Gitlab, &url).pulls("g/p", StateFilter::Open, 1)).unwrap();
         assert_eq!(pulls.items[0].state, PullState::Open);
         assert!(pulls.items[0].draft);
-        let notes = f.comments("g/p", 1, 1).await.unwrap();
-        assert_eq!(notes.items.len(), 1);
+        assert!(server
+            .join()
+            .unwrap()
+            .line
+            .contains("/projects/g%2Fp/merge_requests?state=opened"));
     }
 
-    #[tokio::test]
-    async fn errors_are_classified() {
-        let server = MockServer::start().await;
-        Mock::given(path("/api/v3/user"))
-            .respond_with(
-                ResponseTemplate::new(403)
-                    .insert_header("x-ratelimit-remaining", "0")
-                    .set_body_json(json!({"message": "limit"})),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(path("/api/v4/user"))
-            .respond_with(ResponseTemplate::new(401).set_body_json(json!({"message": "401 Unauthorized"})))
-            .mount(&server)
-            .await;
-        assert_eq!(
-            forge(ForgeKind::Github, &server).login().await.unwrap_err().kind,
-            Kind::RateLimited
-        );
-        assert_eq!(
-            forge(ForgeKind::Gitlab, &server).login().await.unwrap_err().kind,
-            Kind::Unauthorized
-        );
+    #[test]
+    fn gitlab_comments_leave_out_system_notes() {
+        let note = |id, system| json!({"id": id, "body": "b", "system": system, "author": {"username": "a"}, "created_at": "x"});
+        let (url, _server) = serve("200 OK", "", json!([note(1, true), note(2, false)]));
+        let notes = block_on(forge(ForgeKind::Gitlab, &url).comments("g/p", 1, 1)).unwrap();
+        assert_eq!(notes.items.len(), 1);
+        assert_eq!(notes.items[0].id, 2);
+    }
+
+    #[test]
+    fn errors_are_classified() {
+        let cases = [
+            ("401 Unauthorized", "", Kind::Unauthorized),
+            ("403 Forbidden", "", Kind::Forbidden),
+            ("403 Forbidden", "x-ratelimit-remaining: 0\r\n", Kind::RateLimited),
+            ("404 Not Found", "", Kind::NotFound),
+        ];
+        for (status, headers, kind) in cases {
+            let (url, _server) = serve(status, headers, json!({"message": "why"}));
+            let error = block_on(forge(ForgeKind::Github, &url).login()).unwrap_err();
+            assert_eq!(error.kind, kind);
+            assert!(error.message.ends_with("why"), "{}", error.message);
+        }
     }
 }

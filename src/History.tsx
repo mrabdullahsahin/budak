@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppError, asError, type Commit, type FileChange } from "./api";
 import { type GraphRow, layout } from "./graph";
 import { ago, useText } from "./i18n";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Icon } from "./ui";
 
 const ROW = 28;
 const LANE = 14;
@@ -83,7 +83,9 @@ export function History({ path, version }: { path: string; version: number }) {
         }}
       />
       {error && <ErrorNote error={error} onRetry={() => void loadMore()} />}
-      {commit && <CommitDetail key={commit.sha} path={path} commit={commit} />}
+      {commit && (
+        <CommitDetail key={commit.sha} path={path} commit={commit} onClose={() => setSelected(null)} />
+      )}
     </div>
   );
 }
@@ -238,7 +240,7 @@ function curve(x1: number, y1: number, x2: number, y2: number) {
   return `M${x1} ${y1}C${x1} ${m} ${x2} ${m} ${x2} ${y2}`;
 }
 
-function CommitDetail({ path, commit }: { path: string; commit: Commit }) {
+function CommitDetail({ path, commit, onClose }: { path: string; commit: Commit; onClose: () => void }) {
   const { t, language } = useText();
   const [files, setFiles] = useState<FileChange[] | null>(null);
   const [file, setFile] = useState<FileChange | null>(null);
@@ -263,6 +265,9 @@ function CommitDetail({ path, commit }: { path: string; commit: Commit }) {
     <section className="detail">
       <header>
         <h2>{commit.subject}</h2>
+        <button className="plain-icon" onClick={onClose} aria-label={t("close")} title={t("close")}>
+          <Icon name="close" />
+        </button>
         <p>
           {commit.author} &lt;{commit.email}&gt;, {new Date(commit.date * 1000).toLocaleString(language)}
           {commit.parents.length > 1 && `, ${t("merge")}`} <code>{commit.sha}</code>

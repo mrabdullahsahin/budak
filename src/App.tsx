@@ -1,12 +1,11 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppError, asError, type Config, type Repo, type Summary } from "./api";
 import { History } from "./History";
-import { ago, LanguageContext, pickLanguage, useText } from "./i18n";
+import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
 import { Issues } from "./Issues";
 import { Pulls } from "./Pulls";
 import { Settings } from "./Settings";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Icon } from "./ui";
 
 const PARALLEL = 6;
 
@@ -29,6 +28,14 @@ export function App() {
   );
 }
 
+type Sort = "recent" | "changed" | "name";
+const SORTS: Record<Sort, Key> = { recent: "sortRecent", changed: "sortChanged", name: "sortName" };
+
+function readSort(): Sort {
+  const saved = localStorage.getItem("sort") ?? "";
+  return saved in SORTS ? (saved as Sort) : "recent";
+}
+
 type Entry = Summary | AppError;
 const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
 
@@ -38,6 +45,7 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<Sort>(readSort);
   const [settings, setSettings] = useState<{ host: string | null } | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
@@ -77,8 +85,8 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
 
   const addFolder = async () => {
     try {
-      const path = await open({ directory: true });
-      if (path) setConfig(await api.addFolder(path));
+      const changed = await api.pickFolder();
+      if (changed) setConfig(changed);
     } catch (e) {
       setError(asError(e));
     }
@@ -86,16 +94,25 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
 
   const visible = useMemo(() => {
     const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    return (repos ?? []).filter((r) => {
+    const found = (repos ?? []).filter((r) => {
       const text = `${r.name} ${r.path}`.toLocaleLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [repos, filter]);
+    // Repositories arrive sorted by name, and sorting keeps that order for equal values.
+    const value = (r: Repo) => {
+      const entry = entries[r.path];
+      if (!isSummary(entry)) return 0;
+      const time = entry.lastCommitAt ?? 0;
+      return sort === "changed" && entry.changed > 0 ? time + 1e12 : time;
+    };
+    return sort === "name" ? found : found.sort((a, b) => value(b) - value(a));
+  }, [repos, entries, filter, sort]);
   const repo = repos?.find((r) => r.path === selected);
 
   return (
     <div className="app">
       <nav className="sidebar" aria-label={t("repositories")}>
+        <div className="titlebar" data-tauri-drag-region />
         <input
           type="search"
           placeholder={t("filter")}
@@ -103,6 +120,26 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
+        <div className="list-head">
+          <span>
+            {t("repositories")} {visible.length > 0 && visible.length}
+          </span>
+          <select
+            aria-label={t("sort")}
+            value={sort}
+            onChange={(e) => {
+              const next = e.target.value as Sort;
+              setSort(next);
+              localStorage.setItem("sort", next);
+            }}
+          >
+            {(Object.keys(SORTS) as Sort[]).map((s) => (
+              <option key={s} value={s}>
+                {t(SORTS[s])}
+              </option>
+            ))}
+          </select>
+        </div>
         <ul>
           {visible.map((r) => (
             <RepoRow
@@ -118,8 +155,13 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
           <p className="quiet pad">{t(repos.length ? "noMatch" : "noRepos")}</p>
         )}
         <footer>
-          <button onClick={() => setSettings({ host: null })}>{t("settings")}</button>
-          <button onClick={() => void refresh()}>{t("refresh")}</button>
+          <button className="quiet-button" onClick={() => setSettings({ host: null })}>
+            <Icon name="settings" />
+            {t("settings")}
+          </button>
+          <button className="plain-icon" onClick={() => void refresh()} aria-label={t("refresh")} title={t("refresh")}>
+            <Icon name="refresh" />
+          </button>
         </footer>
       </nav>
       <main>
@@ -137,7 +179,7 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
             onConnect={(host) => setSettings({ host })}
           />
         ) : (
-          <div className="blank">
+          <div className="blank" data-tauri-drag-region>
             <p>{t(config.folders.length ? "pickRepo" : "noFolders")}</p>
             {!config.folders.length && (
               <button className="primary" onClick={() => void addFolder()}>
@@ -183,7 +225,8 @@ function Counts({ s }: { s: Summary }) {
       {s.ahead > 0 && <span>↑{s.ahead}</span>}
       {s.changed > 0 && (
         <span className={s.conflicted ? "conflict" : "dirty"} title={t("changedFiles", { n: s.changed })}>
-          ●{s.changed}
+          <i />
+          {s.changed}
         </span>
       )}
     </span>
@@ -231,19 +274,33 @@ function RepoView({ repo, entry, version, onFetched, onConnect }: RepoViewProps)
 
   return (
     <>
-      <header className="repo-head">
-        <h1>{repo.name}</h1>
+      <header className="repo-head" data-tauri-drag-region>
+        <h1 data-tauri-drag-region>{repo.name}</h1>
         {summary && (
-          <p>
-            <span className="branch">{summary.branch ?? t("detached")}</span>
+          <p data-tauri-drag-region>
+            <span className="branch">
+              <Icon name="branch" />
+              {summary.branch ?? t("detached")}
+            </span>
             {summary.behind > 0 && <span>↓{summary.behind}</span>}
             {summary.ahead > 0 && <span>↑{summary.ahead}</span>}
             {summary.changed > 0 && <span className="dirty">{t("changedFiles", { n: summary.changed })}</span>}
             {summary.conflicted > 0 && <span className="conflict">{t("conflicts", { n: summary.conflicted })}</span>}
           </p>
         )}
+        {summary?.webUrl && (
+          <button
+            className="plain-icon"
+            onClick={() => void api.openUrl(summary.webUrl!)}
+            aria-label={t("openInBrowser")}
+            title={summary.webUrl}
+          >
+            <Icon name="external" />
+          </button>
+        )}
         {summary?.remote && (
           <button disabled={fetching} onClick={() => void fetchNow()}>
+            <Icon name="fetch" />
             {t(fetching ? "fetching" : "fetch")}
           </button>
         )}

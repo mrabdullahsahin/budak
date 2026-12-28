@@ -1,4 +1,3 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useState } from "react";
 import { api, type Link, type StateFilter } from "./api";
 import { ago, useText } from "./i18n";
@@ -17,7 +16,7 @@ export function Pulls({ link }: { link: Link }) {
       <ul className="rows">
         {pages.items.map((p) => (
           <li key={p.number}>
-            <button onClick={() => void openUrl(p.url)} title={t("openInBrowser")}>
+            <button onClick={() => void api.openUrl(p.url)} title={t("openInBrowser")}>
               <span className="number">
                 {sign}
                 {p.number}

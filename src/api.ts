@@ -36,6 +36,7 @@ export interface Summary {
   conflicted: number;
   lastCommitAt: number | null;
   remote: { host: string; path: string } | null;
+  webUrl: string | null;
   link: Link | null;
 }
 
@@ -113,12 +114,15 @@ const on = ({ accountId, project }: Link) => ({ accountId, project });
 
 export const api = {
   config: () => invoke<Config>("get_config"),
-  addFolder: (path: string) => invoke<Config>("add_folder", { path }),
+  /** Resolves to null if the dialog is closed without choosing. */
+  pickFolder: () => invoke<Config | null>("pick_folder"),
   removeFolder: (path: string) => invoke<Config>("remove_folder", { path }),
   setLanguage: (language: string) => invoke<Config>("set_language", { language }),
   addAccount: (kind: ForgeKind, baseUrl: string, token: string) =>
     invoke<Config>("add_account", { kind, baseUrl, token }),
   removeAccount: (id: string) => invoke<Config>("remove_account", { id }),
+
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
 
   scan: () => invoke<Repo[]>("scan_repos"),
   summary: (path: string) => invoke<Summary>("repo_summary", { path }),
