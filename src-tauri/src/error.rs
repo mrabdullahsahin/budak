@@ -24,6 +24,8 @@ pub enum Kind {
     Diverged,
     Uncommitted,
     Conflict,
+    /// Files that exist only here are in the way.
+    Overwrite,
     Outdated,
     AlreadyPushed,
     Unauthorized,

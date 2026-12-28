@@ -370,6 +370,7 @@ pub fn pull(repo: &Path, merge: bool) -> Result<()> {
     if s.behind == 0 {
         return Ok(());
     }
+    protect_local_files(repo, "HEAD", "@{upstream}")?;
     if s.ahead == 0 {
         return git::write(repo, &["merge", "--ff-only", "--quiet", "@{upstream}"], b"");
     }
@@ -389,6 +390,43 @@ pub fn pull(repo: &Path, merge: bool) -> Result<()> {
             e
         }
     })
+}
+
+/// Git treats ignored files as disposable: merging a commit that adds `.env` silently replaces
+/// yours. This refuses when something new between `from` and `to` already exists on disk.
+pub fn protect_local_files(repo: &Path, from: &str, to: &str) -> Result<()> {
+    let args = [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=A",
+        "-z",
+        from,
+        to,
+        "--",
+    ];
+    let new = git::run_text(repo, &args)?;
+    let root = git::run_text(repo, &["rev-parse", "--show-toplevel"])?;
+    let root = Path::new(root.trim_end_matches(['\r', '\n']));
+    let taken: Vec<&str> = new
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .filter(|p| {
+            // A file where a folder has to go is in the way too.
+            let path = root.join(p);
+            let file_above = path
+                .ancestors()
+                .skip(1)
+                .take_while(|a| *a != root)
+                .any(|a| a.symlink_metadata().is_ok_and(|m| !m.is_dir()));
+            file_above || path.symlink_metadata().is_ok()
+        })
+        .collect();
+    if taken.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::new(Kind::Overwrite, taken.join("\n")))
+    }
 }
 
 fn config(repo: &Path, key: &str) -> Option<String> {
@@ -730,6 +768,78 @@ mod tests {
         );
         let c = changes(&veli).unwrap();
         assert!(c.staged.is_empty() && c.unstaged.is_empty());
+    }
+
+    #[test]
+    fn a_pull_keeps_ignored_files() {
+        let (_root, ali, veli) = team();
+        add(&ali, ".gitignore", ".env\nbuild\n");
+        push(&ali).unwrap();
+        pull(&veli, false).unwrap();
+        fs::write(veli.join(".env"), "gizli").unwrap();
+        fs::write(veli.join("build"), "dosya").unwrap();
+        fs::write(ali.join(".env"), "ekip").unwrap();
+        fs::create_dir(ali.join("build")).unwrap();
+        fs::write(ali.join("build/x"), "x").unwrap();
+        git(&ali, &["add", "-f", ".env", "build/x"]);
+        commit(&ali, "env", false).unwrap();
+        push(&ali).unwrap();
+
+        let kept = || {
+            assert_eq!(fs::read_to_string(veli.join(".env")).unwrap(), "gizli");
+            assert_eq!(fs::read_to_string(veli.join("build")).unwrap(), "dosya");
+        };
+        let e = pull(&veli, false).unwrap_err();
+        assert_eq!((e.kind, e.message.as_str()), (Kind::Overwrite, ".env\nbuild/x"));
+        kept();
+        add(&veli, "v", "v");
+        assert_eq!(pull(&veli, true).unwrap_err().kind, Kind::Overwrite);
+        kept();
+        fs::remove_file(veli.join("build")).unwrap();
+        fs::rename(veli.join(".env"), veli.join("yedek")).unwrap();
+        pull(&veli, true).unwrap();
+        assert_eq!(fs::read_to_string(veli.join(".env")).unwrap(), "ekip");
+    }
+
+    #[test]
+    fn a_pull_keeps_uncommitted_changes() {
+        let (_root, ali, veli) = team();
+        add(&ali, "ortak.txt", "ali\n");
+        push(&ali).unwrap();
+        fs::write(veli.join("ortak.txt"), "yarım\n").unwrap();
+        let e = pull(&veli, false).unwrap_err();
+        assert_eq!((e.kind, e.message.as_str()), (Kind::Overwrite, "ortak.txt"));
+        assert_eq!(fs::read_to_string(veli.join("ortak.txt")).unwrap(), "yarım\n");
+    }
+
+    /// In both cases the interface has to offer publishing, not a disabled push.
+    #[test]
+    fn a_missing_server_branch_can_be_published() {
+        let root = tempfile::tempdir().unwrap();
+        let p = root.path();
+        git(p, &["init", "-q", "--bare", "-b", "main", "server.git"]);
+        git(p, &["clone", "-q", "server.git", "ali"]);
+        let ali = p.join("ali");
+        identify(&ali);
+        add(&ali, "a", "a");
+        assert_eq!(git::summary(&ali).unwrap().upstream, None);
+        push(&ali).unwrap();
+        let branch = git::summary(&ali).unwrap().branch.unwrap();
+        assert_eq!(
+            git::summary(&ali).unwrap().upstream,
+            Some(format!("origin/{branch}"))
+        );
+        // Deleted on the server, for example after its request was merged.
+        git(
+            &p.join("server.git"),
+            &["update-ref", "-d", &format!("refs/heads/{branch}")],
+        );
+        git(&ali, &["fetch", "-q", "--prune"]);
+        let s = git::summary(&ali).unwrap();
+        assert_eq!((s.upstream, s.has_remote), (None, true));
+        commit(&ali, "still only here", true).unwrap();
+        push(&ali).unwrap();
+        assert!(git::summary(&ali).unwrap().upstream.is_some());
     }
 
     #[test]

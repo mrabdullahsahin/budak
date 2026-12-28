@@ -29,6 +29,7 @@ pub struct Repo {
 pub struct Summary {
     /// `None` when HEAD is detached.
     pub branch: Option<String>,
+    /// `None` also when the branch is gone from the server, or not there yet.
     pub upstream: Option<String>,
     pub ahead: u32,
     pub behind: u32,
@@ -123,6 +124,10 @@ fn failure(stderr: &[u8]) -> AppError {
         Kind::Locked
     } else if has("user.email") || has("user.name") || has("empty ident") {
         Kind::NoIdentity
+    } else if has("would be overwritten by") {
+        // The indented lines name the files; the advice around them is about the command line.
+        let files: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix('\t')).collect();
+        return AppError::new(Kind::Overwrite, files.join("\n"));
     } else if has("[rejected]") {
         Kind::Rejected
     } else if has("Authentication failed")
@@ -273,6 +278,10 @@ pub fn summary(repo: &Path) -> Result<Summary> {
     let status = run_text(repo, &["status", "--porcelain=v2", "--branch", "-z"])?;
     let mut s = parse_status(&status);
     s.remote_url = remote_url(repo, s.upstream.as_deref());
+    // Git counts ahead and behind only if the upstream branch exists.
+    if !status.contains("\0# branch.ab ") {
+        s.upstream = None;
+    }
     s.has_remote = s.remote_url.is_some();
     s.last_commit_at = run_text(repo, &["log", "-1", "--format=%ct"])
         .ok()
