@@ -19,7 +19,8 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src/` | Interface (React, TypeScript) |
 | `src/graph.ts` | Commit graph layout |
 | `src/i18n.ts` | English and Turkish texts |
-| `src-tauri/src/git.rs` | Local repositories, through the installed `git` |
+| `src-tauri/src/git.rs` | Reading local repositories, through the installed `git` |
+| `src-tauri/src/work.rs` | Changing them: staging, committing, pulling, pushing |
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |
 | `src-tauri/src/commands.rs` | What the interface may call |

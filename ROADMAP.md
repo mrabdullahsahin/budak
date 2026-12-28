@@ -2,7 +2,7 @@
 
 Order matters more than dates. Each step should be usable on its own.
 
-## 0.1: See everything (current)
+## 0.1: See everything
 
 - [x] Repository list with branch, changes, ahead and behind
 - [x] Commit graph, commit files and diffs
@@ -10,28 +10,33 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Pull and merge request lists
 - [x] GitHub, GitHub Enterprise, GitLab.com, self-managed GitLab
 
-## 0.2: Daily work
+## 0.2: Daily work (current)
 
-- [ ] Working tree view: stage and unstage files, hunks and lines
-- [ ] Commit and amend
+- [x] Changes view: stage and unstage files, parts and single lines
+- [x] Commit, and change the last commit
+- [x] Pull and push
+- [x] Notice when a new version is out, which can be turned off
+
+## 0.2.1: Branches and search
+
 - [ ] Create, switch, rename and delete branches
-- [ ] Pull and push
 - [ ] Stash
 - [ ] Search commits by message, author and file
 
 ## 0.3: Reviews and planning
 
+- [ ] One inbox for issues and requests across all repositories
 - [ ] Read, comment on, approve and merge pull and merge requests
 - [ ] Issue labels, assignees and milestones
 - [ ] Rendered Markdown
 - [ ] CI status on commits and requests
-- [ ] One inbox for issues and requests across all repositories
 
 ## 0.4: History editing
 
 These can lose work, so undo comes first.
 
 - [ ] Undo through the reflog
+- [ ] Discard changes, with a way back
 - [ ] Merge, cherry-pick, revert and reset
 - [ ] Conflict resolution editor
 - [ ] Interactive rebase, with drag and drop
@@ -43,5 +48,13 @@ These can lose work, so undo comes first.
 - [ ] Git Flow
 - [ ] Git notes
 - [ ] Bitbucket, Azure DevOps and Gitea
-- [ ] Automatic updates and signed builds
+- [ ] Automatic updates
 - [ ] Commit signature display
+
+## 1.0: Reliable for everyone
+
+There is no date for this one, only conditions:
+
+- [ ] A month of daily work without opening another Git app
+- [ ] No open bug that can lose work
+- [ ] Signed builds for Windows and macOS

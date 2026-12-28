@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.2.0
+
+Not released yet.
+
+- Changes view: stage and unstage files, parts of a file or single lines
+- Commit, and change the last commit as long as it is not on the server
+- Pull and push. If both sides have new commits, Budak asks before merging, and undoes a merge that conflicts
+- Notice when a new version is out. It asks GitHub once a day and can be turned off in Settings
+- Hooks, Git LFS and commit signing work when Budak is opened from the macOS Dock
+
 ## 0.1.0
 
 First version.

@@ -8,20 +8,21 @@ A free, source-available desktop client for all your repositories: commit graph,
 
 ![Budak showing the commit graph of a repository](docs/screenshot.png)
 
-> **Early version.** Budak reads your local repositories but does not commit, merge or push yet. See the [roadmap](ROADMAP.md).
+> **Early version.** Budak commits, pulls and pushes. Switching branches, stashing and rebasing are not there yet. See the [roadmap](ROADMAP.md).
 
 ## What it does today
 
 - Finds every repository inside the folders you choose and shows branch, last commit, uncommitted changes, and commits ahead or behind
 - Draws the commit graph across all branches and tags, with the files and diff of each commit
+- Stages files, parts of a file or single lines, and commits them
+- Pulls and pushes with your existing Git credentials, and never forces
 - Lists, opens, closes, reopens and comments on issues
 - Lists pull requests and merge requests
-- Fetches from all remotes with your existing Git credentials
 - Interface in English and Turkish, light and dark
 
 ## Install
 
-Get Budak from the [download page](https://mrabdullahsahin.github.io/budak/download/), or take the file for your system from [Releases](https://github.com/mrabdullahsahin/budak/releases). [Git](https://git-scm.com/downloads) must be installed.
+Get Budak from the [download page](https://mrabdullahsahin.github.io/budak/download/), or take the file for your system from [Releases](https://github.com/mrabdullahsahin/budak/releases). [Git](https://git-scm.com/downloads) 2.26 or later must be installed.
 
 | System | File |
 | --- | --- |
@@ -45,7 +46,7 @@ The commit graph works without an account. For issues and requests, open *Settin
 
 For a company server, replace the server address with your own, such as `https://gitlab.example.com`. Certificates trusted by your system are accepted, including internal ones.
 
-Tokens are stored in the system's password store (Keychain, Credential Manager or Secret Service), never in a file, and are sent only to the server they belong to. Budak has no server of its own and collects no data.
+Tokens are stored in the system's password store (Keychain, Credential Manager or Secret Service), never in a file, and are sent only to the server they belong to. Budak has no server of its own and collects no data. Once a day it asks GitHub whether a new version is out; you can turn this off in *Settings*.
 
 ## Build from source
 

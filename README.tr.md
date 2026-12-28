@@ -8,20 +8,21 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 
 ![Budak'ta bir reponun commit graph'ı](docs/screenshot.tr.png)
 
-> **Erken sürüm.** Budak yerel repolarını okur, ama henüz commit, merge veya push yapmaz. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
+> **Erken sürüm.** Budak commit, pull ve push yapar. Dal değiştirme, stash ve rebase henüz yok. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
 
 ## Şu an neler yapıyor?
 
 - Seçtiğin klasörlerdeki bütün repoları bulur; dalı, son commit'i, commit'lenmemiş değişiklikleri ve uzak daldan kaç commit ileride veya geride olduğunu gösterir
 - Bütün dalların ve tag'lerin commit graph'ını çizer, her commit'in dosyalarını ve farkını gösterir
+- Dosyaları, dosyanın bir parçasını veya tek tek satırları seçip commit'ler
+- Var olan Git kimlik bilgilerinle pull ve push yapar, sunucudaki geçmişi asla zorla değiştirmez
 - Issue'ları listeler, açar, kapatır, yeniden açar ve yorum ekler
 - Pull request ve merge request'leri listeler
-- Var olan Git kimlik bilgilerinle fetch yapar
 - Türkçe ve İngilizce arayüz, açık ve koyu tema
 
 ## Kurulum
 
-Budak'ı [indirme sayfasından](https://mrabdullahsahin.github.io/budak/tr/indir/) al ya da sistemine uygun dosyayı [Releases](https://github.com/mrabdullahsahin/budak/releases) sayfasından seç. Bilgisayarında [Git](https://git-scm.com/downloads) kurulu olmalı.
+Budak'ı [indirme sayfasından](https://mrabdullahsahin.github.io/budak/tr/indir/) al ya da sistemine uygun dosyayı [Releases](https://github.com/mrabdullahsahin/budak/releases) sayfasından seç. Bilgisayarında [Git](https://git-scm.com/downloads) 2.26 veya sonrası kurulu olmalı.
 
 | Sistem | Dosya |
 | --- | --- |
@@ -45,7 +46,7 @@ Commit graph hesap olmadan da çalışır. Issue ve istekler için *Ayarlar*'dan
 
 Şirket sunucusu için sunucu adresini kendi adresinle değiştir, örneğin `https://gitlab.example.com`. Sisteminin güvendiği sertifikalar, şirket içi olanlar dahil, kabul edilir.
 
-Token'lar dosyada değil, sistemin parola kasasında durur (Keychain, Credential Manager veya Secret Service) ve yalnızca ait oldukları sunucuya gönderilir. Budak'ın kendi sunucusu yoktur, veri toplamaz.
+Token'lar dosyada değil, sistemin parola kasasında durur (Keychain, Credential Manager veya Secret Service) ve yalnızca ait oldukları sunucuya gönderilir. Budak'ın kendi sunucusu yoktur, veri toplamaz. Günde bir kez GitHub'a yeni sürüm olup olmadığını sorar; bunu *Ayarlar*'dan kapatabilirsin.
 
 ## Kaynaktan derleme, katkı ve lisans
 
