@@ -1,13 +1,17 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod branches;
 mod commands;
 mod config;
 mod error;
 mod forge;
 mod git;
 mod remote;
+#[cfg(test)]
+mod safety;
 mod secrets;
+mod stash;
 mod update;
 mod work;
 
@@ -24,6 +28,7 @@ fn main() {
             commands::scan_repos,
             commands::repo_summary,
             commands::repo_log,
+            commands::search_log,
             commands::commit_files,
             commands::commit_diff,
             commands::fetch_repo,
@@ -36,6 +41,17 @@ fn main() {
             commands::commit,
             commands::pull,
             commands::push,
+            commands::list_branches,
+            commands::create_branch,
+            commands::switch_branch,
+            commands::rename_branch,
+            commands::delete_branch,
+            commands::restore_branch,
+            commands::list_stashes,
+            commands::save_stash,
+            commands::apply_stash,
+            commands::drop_stash,
+            commands::restore_stash,
             commands::set_check_updates,
             commands::newer_version,
             commands::list_issues,

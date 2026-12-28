@@ -4,13 +4,13 @@
 
 use std::{
     collections::HashSet,
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Child, Command, Output, Stdio},
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Kind, Result};
 
@@ -128,6 +128,14 @@ fn failure(stderr: &[u8]) -> AppError {
         // The indented lines name the files; the advice around them is about the command line.
         let files: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix('\t')).collect();
         return AppError::new(Kind::Overwrite, files.join("\n"));
+    } else if has("cannot switch branch while") {
+        Kind::Unfinished
+    } else if has("fatal: a branch named") {
+        Kind::BranchExists
+    } else if has("not fully merged") {
+        Kind::NotMerged
+    } else if has("worktree at") || has("already checked out at") || has("checked out at") {
+        Kind::Elsewhere
     } else if has("[rejected]") {
         Kind::Rejected
     } else if has("Authentication failed")
@@ -138,12 +146,33 @@ fn failure(stderr: &[u8]) -> AppError {
     } else {
         Kind::Git
     };
-    // Git's long explanation repeats what the interface says for this one.
-    let detail = if kind == Kind::Rejected { "" } else { text.trim() };
+    // For these, Git's long explanation only repeats what the interface says.
+    let detail = match kind {
+        Kind::Rejected | Kind::Unfinished | Kind::BranchExists | Kind::NotMerged => "",
+        _ => text.trim(),
+    };
     AppError::new(kind, detail)
 }
 
 fn execute(repo: &Path, args: &[&str], input: &[u8]) -> Result<Output> {
+    let mut child = start(repo, args, !input.is_empty())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        // Git may stop reading early when it fails; its own message is the useful one.
+        let _ = stdin.write_all(input);
+    }
+    child.wait_with_output().map_err(not_run)
+}
+
+fn not_run(e: std::io::Error) -> AppError {
+    let kind = if e.kind() == std::io::ErrorKind::NotFound {
+        Kind::GitMissing
+    } else {
+        Kind::Git
+    };
+    AppError::new(kind, e.to_string())
+}
+
+fn start(repo: &Path, args: &[&str], with_input: bool) -> Result<Child> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
@@ -154,11 +183,7 @@ fn execute(repo: &Path, args: &[&str], input: &[u8]) -> Result<Output> {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_EDITOR", "true")
         .env("LC_ALL", "C")
-        .stdin(if input.is_empty() {
-            Stdio::null()
-        } else {
-            Stdio::piped()
-        })
+        .stdin(if with_input { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(path) = shell_path() {
@@ -170,20 +195,7 @@ fn execute(repo: &Path, args: &[&str], input: &[u8]) -> Result<Output> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let failed = |e: std::io::Error| {
-        let kind = if e.kind() == std::io::ErrorKind::NotFound {
-            Kind::GitMissing
-        } else {
-            Kind::Git
-        };
-        AppError::new(kind, e.to_string())
-    };
-    let mut child = cmd.spawn().map_err(failed)?;
-    if let Some(mut stdin) = child.stdin.take() {
-        // Git may stop reading early when it fails; its own message is the useful one.
-        let _ = stdin.write_all(input);
-    }
-    child.wait_with_output().map_err(failed)
+    cmd.spawn().map_err(not_run)
 }
 
 /// The PATH of the user's terminal. Apps opened from the macOS Dock get a short one, without
@@ -339,29 +351,137 @@ fn remote_url(repo: &Path, upstream: Option<&str>) -> Option<String> {
     Some(url.trim().to_owned())
 }
 
+const COMMIT_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e";
+const EVERYWHERE: [&str; 3] = ["--branches", "--remotes", "--tags"];
+
+/// False only if there is no commit at all, which `git log` would report as an error.
+fn has_commits(repo: &Path) -> Result<bool> {
+    Ok(has_head(repo) || !run(repo, &["for-each-ref", "--count=1"])?.is_empty())
+}
+
 pub fn log(repo: &Path, skip: u32, limit: u32) -> Result<Vec<Commit>> {
-    let has_head = has_head(repo);
+    if !has_commits(repo)? {
+        return Ok(Vec::new());
+    }
     let skip = format!("--skip={skip}");
     let limit = format!("--max-count={limit}");
     let mut args = vec![
         "log",
         "--date-order",
         "--decorate=full",
-        "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e",
+        COMMIT_FORMAT,
         &skip,
         &limit,
-        "--branches",
-        "--remotes",
-        "--tags",
     ];
-    if has_head {
+    args.extend(EVERYWHERE);
+    if has_head(repo) {
         args.push("HEAD"); // keeps a detached HEAD visible
-    } else if run(repo, &["for-each-ref", "--count=1"])?.is_empty() {
-        return Ok(Vec::new());
     }
     args.push("--");
     let text = run_text(repo, &args)?;
     Ok(text.split('\x1e').filter_map(parse_commit).collect())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchIn {
+    /// Message, author, e-mail and the beginning of the commit id.
+    Commit,
+    /// Paths of the changed files.
+    File,
+}
+
+/// Finds commits on all branches, latest first. Every word has to occur.
+pub fn search(repo: &Path, text: &str, within: SearchIn, skip: usize, limit: usize) -> Result<Vec<Commit>> {
+    let words: Vec<String> = text.split_whitespace().map(fold).collect();
+    if words.is_empty() || limit == 0 || !has_commits(repo)? {
+        return Ok(Vec::new());
+    }
+    // The searched text comes last, after the fields that are shown.
+    let mut args = vec!["log", "--date-order", "--decorate=full"];
+    args.extend(EVERYWHERE);
+    if has_head(repo) {
+        args.push("HEAD");
+    }
+    match within {
+        SearchIn::Commit => {
+            args.push("--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b");
+        }
+        // Without renames, both the old and the new path of a moved file are found.
+        SearchIn::File => args.extend([
+            "--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f",
+            "--name-only",
+            "--no-renames",
+            "--no-ext-diff",
+            "-z",
+        ]),
+    }
+    args.push("--");
+
+    // The whole history can be large, so it is read piece by piece and only as far as needed.
+    let mut child = start(repo, &args, false)?;
+    let mut out = BufReader::new(child.stdout.take().expect("stdout is piped"));
+    let (mut found, mut skipped, mut record) = (Vec::new(), 0, Vec::new());
+    loop {
+        record.clear();
+        let read = out.read_until(b'\x1e', &mut record).map_err(not_run)?;
+        let text = String::from_utf8_lossy(&record);
+        let text = text.trim_end_matches('\x1e');
+        if matches(text, &words, within) {
+            if skipped < skip {
+                skipped += 1;
+            } else {
+                found.extend(
+                    text.rsplit_once('\x1f')
+                        .and_then(|(shown, _)| parse_commit(shown)),
+                );
+            }
+        }
+        if found.len() == limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(found);
+        }
+        if read == 0 {
+            break;
+        }
+    }
+    let end = child.wait_with_output().map_err(not_run)?;
+    if end.status.success() {
+        Ok(found)
+    } else {
+        Err(failure(&end.stderr))
+    }
+}
+
+fn matches(record: &str, words: &[String], within: SearchIn) -> bool {
+    let fields: Vec<&str> = record.splitn(8, '\x1f').collect();
+    let [sha, _, author, email, _, _, subject, rest] = fields[..] else {
+        return false;
+    };
+    match within {
+        SearchIn::Commit => {
+            let text = fold(&[author, email, subject, rest].join("\n"));
+            words.iter().all(|w| {
+                let is_id = w.len() >= 4 && sha.starts_with(w.as_str());
+                is_id || text.contains(w.as_str())
+            })
+        }
+        SearchIn::File => rest.split('\0').any(|path| {
+            let path = fold(path);
+            words.iter().all(|w| path.contains(w.as_str()))
+        }),
+    }
+}
+
+/// Lower case for comparing. The Turkish dotted and dotless i count as one letter, so a search
+/// works whichever keyboard or caps lock was used.
+fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .filter(|c| *c != '\u{307}') // what is left of İ
+        .map(|c| if c == 'ı' { 'i' } else { c })
+        .collect()
 }
 
 fn parse_commit(record: &str) -> Option<Commit> {
@@ -408,7 +528,7 @@ fn parse_refs(text: &str) -> Vec<Ref> {
         .collect()
 }
 
-fn check_sha(sha: &str) -> Result<()> {
+pub fn check_sha(sha: &str) -> Result<()> {
     if (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         Ok(())
     } else {
@@ -577,6 +697,116 @@ pub mod tests {
         let files = commit_files(p, &commits[0].sha).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, "b.txt");
+    }
+
+    fn subjects(repo: &Path, text: &str, within: SearchIn) -> Vec<String> {
+        let found = search(repo, text, within, 0, 100).unwrap();
+        found.into_iter().map(|c| c.subject).collect()
+    }
+
+    /// Commits with subjects 1 to `n`; dates differ so that the order is certain.
+    fn commit_at(repo: &Path, minute: u32, args: &[&str]) {
+        let date = format!("2026-01-01T10:{minute:02}:00Z");
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty"])
+            .args(args)
+            .envs([
+                ("GIT_AUTHOR_NAME", "Işıl İnce"),
+                ("GIT_AUTHOR_EMAIL", "isil@ornek.com"),
+                ("GIT_COMMITTER_NAME", "x"),
+                ("GIT_COMMITTER_EMAIL", "x@x"),
+                ("GIT_AUTHOR_DATE", &date),
+                ("GIT_COMMITTER_DATE", &date),
+            ])
+            .status()
+            .unwrap();
+        assert!(ok.success());
+    }
+
+    #[test]
+    fn searches_messages_authors_and_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        git(p, &["init", "-q", "-b", "main"]);
+        assert!(search(p, "x", SearchIn::Commit, 0, 10).unwrap().is_empty());
+        commit_at(
+            p,
+            1,
+            &["-m", "Şifre sıfırlama", "-m", "Ayrıntı: 100% C++ (a|b) .*"],
+        );
+        commit_at(p, 2, &["-m", "GİRİŞ ekranı"]);
+        git(p, &["switch", "-qc", "yan"]);
+        commit_at(p, 3, &["-m", "yalnızca yan dalda"]);
+        git(p, &["switch", "-q", "main"]);
+
+        let s = |text: &str| subjects(p, text, SearchIn::Commit);
+        assert_eq!(s("giriş"), ["GİRİŞ ekranı"]);
+        assert_eq!(s("GIRIŞ"), ["GİRİŞ ekranı"]);
+        assert_eq!(s("ŞİFRE"), ["Şifre sıfırlama"]);
+        assert_eq!(s("ekrani giriş"), ["GİRİŞ ekranı"], "words in any order");
+        assert_eq!(s("yan dal"), ["yalnızca yan dalda"]);
+        assert_eq!(
+            s("işıl"),
+            ["yalnızca yan dalda", "GİRİŞ ekranı", "Şifre sıfırlama"]
+        );
+        assert_eq!(s("isil@ornek ayrıntı"), ["Şifre sıfırlama"]);
+        // Nothing is read as a pattern or an option.
+        for literal in ["100%", "c++", "(a|b)", ".*"] {
+            assert_eq!(s(literal), ["Şifre sıfırlama"], "{literal}");
+        }
+        for none in ["g.riş", "--all", "", "  ", "olmayan"] {
+            assert!(s(none).is_empty(), "{none:?}");
+        }
+        let sha = log(p, 1, 1).unwrap()[0].sha.clone();
+        assert_eq!(s(&sha), ["GİRİŞ ekranı"]);
+        assert_eq!(s(&sha[..7].to_uppercase()), ["GİRİŞ ekranı"]);
+    }
+
+    #[test]
+    fn searches_file_paths() {
+        let dir = sample();
+        let p = dir.path();
+        fs::create_dir(p.join("Kaynak")).unwrap();
+        fs::write(p.join("Kaynak/Giriş[1].ts"), "bir\niki\nüç\n").unwrap();
+        git(p, &["add", "."]);
+        git(p, &["commit", "-qm", "ekle"]);
+        git(p, &["mv", "Kaynak/Giriş[1].ts", "Kaynak/oturum.ts"]);
+        git(p, &["commit", "-qm", "taşı"]);
+        let s = |text: &str| {
+            let mut found = subjects(p, text, SearchIn::File);
+            found.sort();
+            found
+        };
+        assert_eq!(s("kaynak/giriş"), ["ekle", "taşı"]);
+        assert_eq!(s("[1]"), ["ekle", "taşı"]);
+        assert_eq!(s("oturum"), ["taşı"]);
+        assert_eq!(s("ts kaynak"), ["ekle", "taşı"]);
+        assert_eq!(s("ÇAY"), ["first"]);
+        assert!(s("ekle").is_empty(), "messages are not paths");
+        assert!(s("*.ts").is_empty());
+    }
+
+    #[test]
+    fn search_pages_do_not_overlap() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        git(p, &["init", "-q"]);
+        for i in 1..=9 {
+            let kind = if i % 3 == 0 { "diğer" } else { "aranan" };
+            commit_at(p, i, &["-m", &format!("{kind} {i}")]);
+        }
+        let page = |skip, limit| -> Vec<String> {
+            let found = search(p, "aranan", SearchIn::Commit, skip, limit).unwrap();
+            found.into_iter().map(|c| c.subject).collect()
+        };
+        assert_eq!(page(0, 4), ["aranan 8", "aranan 7", "aranan 5", "aranan 4"]);
+        assert_eq!(page(4, 4), ["aranan 2", "aranan 1"]);
+        assert!(page(6, 4).is_empty());
+        let first = &search(p, "aranan 8", SearchIn::Commit, 0, 1).unwrap()[0];
+        assert_eq!(first.author, "Işıl İnce");
+        assert_eq!(first.parents.len(), 1);
     }
 
     #[test]

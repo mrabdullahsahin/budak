@@ -470,7 +470,7 @@ pub fn push(repo: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
 
@@ -673,7 +673,7 @@ mod tests {
         assert_eq!(e.kind, Kind::Outdated);
     }
 
-    fn identify(repo: &Path) {
+    pub fn identify(repo: &Path) {
         git(repo, &["config", "user.name", "Ayşe"]);
         git(repo, &["config", "user.email", "a@b.c"]);
         git(repo, &["config", "commit.gpgsign", "false"]);
@@ -696,7 +696,7 @@ mod tests {
     }
 
     /// A server and two clones of it.
-    fn team() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+    pub fn team() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
         let root = tempfile::tempdir().unwrap();
         let p = root.path();
         git(p, &["init", "-q", "--bare", "-b", "main", "server.git"]);
@@ -713,7 +713,7 @@ mod tests {
         (root, ali, veli)
     }
 
-    fn add(repo: &Path, file: &str, content: &str) {
+    pub fn add(repo: &Path, file: &str, content: &str) {
         fs::write(repo.join(file), content).unwrap();
         stage(repo, &[file.into()]).unwrap();
         commit(repo, file, false).unwrap();

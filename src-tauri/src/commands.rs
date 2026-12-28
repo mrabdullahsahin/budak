@@ -6,12 +6,15 @@ use serde::Serialize;
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 
 use crate::{
+    branches::{self, Branch, Deleted},
     config::{self, Account, Config, ConfigLock},
     error::{AppError, Kind, Result},
     forge::{self, Comment, Forge, ForgeKind, Issue, Page, Pull, StateFilter},
-    git,
+    git::{self, SearchIn},
     remote::{self, Remote},
-    secrets, update,
+    secrets,
+    stash::{self, Stash},
+    update,
     work::{self, Area},
 };
 
@@ -176,6 +179,17 @@ pub async fn repo_log(path: String, skip: u32, limit: u32) -> Result<Vec<git::Co
 }
 
 #[tauri::command]
+pub async fn search_log(
+    path: String,
+    text: String,
+    within: SearchIn,
+    skip: usize,
+    limit: usize,
+) -> Result<Vec<git::Commit>> {
+    blocking(move || git::search(Path::new(&path), &text, within, skip, limit)).await
+}
+
+#[tauri::command]
 pub async fn commit_files(path: String, sha: String) -> Result<Vec<git::FileChange>> {
     blocking(move || git::commit_files(Path::new(&path), &sha)).await
 }
@@ -249,6 +263,79 @@ pub async fn pull(path: String, merge: bool) -> Result<()> {
 #[tauri::command]
 pub async fn push(path: String) -> Result<()> {
     blocking(move || work::push(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn list_branches(path: String) -> Result<Vec<Branch>> {
+    blocking(move || branches::list(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn create_branch(path: String, name: String, start: Option<String>, stash: bool) -> Result<()> {
+    blocking(move || {
+        let repo = Path::new(&path);
+        let go = || branches::create(repo, &name, start.as_deref(), true);
+        if stash {
+            branches::after_stashing(repo, go)
+        } else {
+            go()
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn switch_branch(path: String, name: String, remote: bool, stash: bool) -> Result<()> {
+    blocking(move || {
+        let repo = Path::new(&path);
+        let go = || branches::switch(repo, &name, remote);
+        if stash {
+            branches::after_stashing(repo, go)
+        } else {
+            go()
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_branch(path: String, name: String, new_name: String) -> Result<()> {
+    blocking(move || branches::rename(Path::new(&path), &name, &new_name)).await
+}
+
+#[tauri::command]
+pub async fn delete_branch(path: String, name: String, force: bool) -> Result<Deleted> {
+    blocking(move || branches::delete(Path::new(&path), &name, force)).await
+}
+
+#[tauri::command]
+pub async fn restore_branch(path: String, deleted: Deleted) -> Result<()> {
+    blocking(move || branches::restore(Path::new(&path), &deleted)).await
+}
+
+#[tauri::command]
+pub async fn list_stashes(path: String) -> Result<Vec<Stash>> {
+    blocking(move || stash::list(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn save_stash(path: String, note: String) -> Result<()> {
+    blocking(move || stash::save(Path::new(&path), &note).map(drop)).await
+}
+
+#[tauri::command]
+pub async fn apply_stash(path: String, sha: String, remove: bool) -> Result<()> {
+    blocking(move || stash::apply(Path::new(&path), &sha, remove)).await
+}
+
+#[tauri::command]
+pub async fn drop_stash(path: String, sha: String) -> Result<Stash> {
+    blocking(move || stash::drop(Path::new(&path), &sha)).await
+}
+
+#[tauri::command]
+pub async fn restore_stash(path: String, sha: String, message: String) -> Result<()> {
+    blocking(move || stash::restore(Path::new(&path), &sha, &message)).await
 }
 
 #[tauri::command]

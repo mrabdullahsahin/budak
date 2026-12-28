@@ -26,6 +26,18 @@ pub enum Kind {
     Conflict,
     /// Files that exist only here are in the way.
     Overwrite,
+    /// A merge, rebase or conflict has to be finished first.
+    Unfinished,
+    BranchName,
+    BranchExists,
+    /// The branch has commits that would be lost.
+    NotMerged,
+    /// The branch is open in another worktree.
+    Elsewhere,
+    StashConflict,
+    /// The changes are back, but what was staged did not fit, so the entry was kept.
+    StashStaged,
+    StashGone,
     Outdated,
     AlreadyPushed,
     Unauthorized,
