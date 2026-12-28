@@ -22,7 +22,11 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src-tauri/src/git.rs` | Reading local repositories, through the installed `git` |
 | `src-tauri/src/work.rs` | Changing them: staging, committing, pulling, pushing |
 | `src-tauri/src/branches.rs`, `stash.rs` | Branches and the stash |
-| `src-tauri/src/safety.rs` | Test that random sequences of actions never lose work |
+| `src-tauri/src/history.rs`, `rebase.rs`, `conflict.rs` | Merging, picking, reverting, rewriting, and what stops at a conflict |
+| `src-tauri/src/undo.rs`, `aside.rs` | Undo through the reflog, and discarded changes |
+| `src-tauri/src/file.rs` | History of a file, and who changed each line |
+| `src/conflicts.ts`, `plan.ts` | The logic behind the conflict view and the commit editor |
+| `src-tauri/src/safety.rs`, `hard_cases.rs` | Tests that random sequences of actions, and unusual repositories, never lose work |
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
 | `src/Markdown.tsx` | Text from issues and comments. It comes from strangers, so it never becomes HTML |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |
@@ -47,7 +51,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-`src/app.test.tsx` runs the interface against the sample data of the website's demo. After changing how repositories are written to, also search longer for lost work: `BUDAK_SEEDS=25 cargo test safety`, about 15 minutes.
+`src/app.test.tsx` runs the interface against the sample data of the website's demo. After changing how repositories are written to, also search longer for lost work: `BUDAK_SEEDS=25 cargo test safety`, about 20 minutes.
 
 ## Releasing
 

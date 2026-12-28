@@ -10,8 +10,13 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - `open_url` accepts only http and https. Addresses come from servers, so keep that check.
 - Text from issues, commits and comments is untrusted. Render it as text, never as raw HTML.
 - Work for both GitHub and GitLab, including GitLab under a sub-path and nested groups. A new forge function needs both versions and a test in `forge/mod.rs`.
-- What changes a repository lives in `work.rs`, `branches.rs` or `stash.rs` and goes through `git::write`. It must not lose uncommitted work, overwrite files or force a push, and it needs a test on a temporary repository. Add it to the random actions in `safety.rs` too.
+- What changes a repository lives in the modules listed in CONTRIBUTING.md and goes through `git::write`. It must not lose uncommitted work, overwrite files or force a push, and it needs a test on a temporary repository. Add it to the random actions in `safety.rs` too.
 - Git replaces ignored files such as `.env` without asking. Pass `--no-overwrite-ignore` where it works (`switch`), and call `protect_local_files` where it does not (`merge`, `stash apply`).
+- A merge, pick or rebase writes files it changes, not only files it adds, even where the branch does not have them. Call `protect_untracked_files` or `protect_files_of`, and start only from `check_clean`.
+- Never rewrite a commit that a remote branch contains (`own_commits`, `is_shared`), and refuse merges where they would be flattened.
+- A commit can vanish while it is replayed. Whatever changes "the last commit" afterwards (`fixup`, `exec git commit --amend`) would then hit one that is pushed; see `go_on` in `rebase.rs`.
+- Settings of the user can change what a Git command does. What matters is fixed in `start` in `git.rs` or on the command line. Add unusual setups to `hard_cases.rs`.
+- What is about to be thrown away goes to `aside.rs` first. Undo reads the branch's reflog, so an action must move the branch once, through Git, and not by editing refs.
 - A service needs every function in `forge/github.rs` and `forge/gitlab.rs`, with a test in `forge/review_tests.rs` for its answers, including refusals. Merging and approving always send the commit that was looked at.
 - Name stash entries by commit id, never by `stash@{n}`, which changes when another program adds one.
 - Line numbers from the interface are valid only for the diff they were read from. `stage_lines` checks this with the diff's id; keep that check.

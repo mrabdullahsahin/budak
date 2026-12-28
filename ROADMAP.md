@@ -23,7 +23,7 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Stash
 - [x] Search commits by message, author and file
 
-## 0.3: Reviews and planning (current)
+## 0.3: Reviews and planning
 
 - [x] One inbox for issues and requests across all repositories
 - [x] Read, comment on, approve and merge pull and merge requests
@@ -31,19 +31,20 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Rendered Markdown
 - [x] CI status on commits and requests
 
-## 0.4: History editing
+## 0.4: History editing (current)
 
-These can lose work, so undo comes first.
+These can lose work, so undo came first.
 
-- [ ] Undo through the reflog
-- [ ] Discard changes, with a way back
-- [ ] Merge, cherry-pick, revert and reset
-- [ ] Conflict resolution editor
-- [ ] Interactive rebase, with drag and drop
-- [ ] File history and blame
+- [x] Undo through the reflog
+- [x] Discard changes, with a way back
+- [x] Merge, cherry-pick, revert and reset
+- [x] Conflict resolution editor
+- [x] Interactive rebase, with drag and drop
+- [x] File history and blame
 
 ## Later
 
+- [ ] Split a commit
 - [ ] Git LFS, submodules and worktrees
 - [ ] Git Flow
 - [ ] Git notes

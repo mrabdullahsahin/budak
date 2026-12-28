@@ -8,7 +8,7 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 
 ![Budak'ta bir reponun commit graph'ı](docs/screenshot.tr.png)
 
-> **Erken sürüm.** Budak commit, dal, stash, pull ve push işlerini yapar. İstekleri inceleyip birleştirir de. Rebase ve çakışma çözme henüz yok. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
+> **Erken sürüm.** Budak satır seçip commit'lemekten rebase'e kadar günlük Git işlerini yapar, istekleri inceler. Henüz çok kişi kullanmadı; önemli işlerini push'lamayı ihmal etme. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
 
 ## Şu an neler yapıyor?
 
@@ -16,6 +16,10 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 - Bütün dalların ve tag'lerin commit graph'ını çizer, her commit'in dosyalarını ve farkını gösterir
 - Dosyaları, dosyanın bir parçasını veya tek tek satırları seçip commit'ler
 - Dal açar, değiştirir, yeniden adlandırır ve siler; yarım işi stash'ler
+- Merge, rebase, cherry-pick ve revert yapar, çakışmaları parça parça çözdürür
+- Yalnızca bilgisayarında olan commit'lerin sırasını ve iletisini değiştirir, birleştirir, çıkarır
+- Bunların hepsini geri alır ve yineler, attığın değişiklikleri yaklaşık bir ay saklar
+- Bir dosyanın geçmişini ve her satırı en son kimin değiştirdiğini gösterir
 - Commit'leri mesaja, yazara, kimliğe veya değişen dosyaya göre arar
 - Var olan Git kimlik bilgilerinle pull ve push yapar, sunucudaki geçmişi asla zorla değiştirmez
 - Bütün hesaplarındaki issue ve istekleri tek gelen kutusunda toplar

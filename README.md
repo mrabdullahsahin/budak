@@ -8,7 +8,7 @@ A free, source-available desktop client for all your repositories: commit graph,
 
 ![Budak showing the commit graph of a repository](docs/screenshot.png)
 
-> **Early version.** Budak handles commits, branches, stashes, pull and push. It also reviews and merges requests. Rebasing and solving conflicts are not there yet. See the [roadmap](ROADMAP.md).
+> **Early version.** Budak covers daily work with Git, from staging to rebasing, and reviews requests. It has not been used by many people yet, so keep important work pushed. See the [roadmap](ROADMAP.md) for what comes next.
 
 ## What it does today
 
@@ -16,6 +16,10 @@ A free, source-available desktop client for all your repositories: commit graph,
 - Draws the commit graph across all branches and tags, with the files and diff of each commit
 - Stages files, parts of a file or single lines, and commits them
 - Creates, switches, renames and deletes branches, and stashes unfinished work
+- Merges, rebases, cherry-picks and reverts, and solves conflicts part by part
+- Reorders, joins, drops and rewords commits that are only on your computer
+- Undoes and redoes all of that, and keeps discarded changes for about a month
+- Shows the history of a file and who last changed each line
 - Searches commits by message, author, id or changed file
 - Pulls and pushes with your existing Git credentials, and never forces
 - Collects the issues and requests of all accounts in one inbox
