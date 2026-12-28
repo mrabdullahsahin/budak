@@ -8,7 +8,7 @@ A free, source-available desktop client for all your repositories: commit graph,
 
 ![Budak showing the commit graph of a repository](docs/screenshot.png)
 
-> **Early version.** Budak handles commits, branches, stashes, pull and push. Rebasing, solving conflicts and reviewing requests are not there yet. See the [roadmap](ROADMAP.md).
+> **Early version.** Budak handles commits, branches, stashes, pull and push. It also reviews and merges requests. Rebasing and solving conflicts are not there yet. See the [roadmap](ROADMAP.md).
 
 ## What it does today
 
@@ -18,8 +18,10 @@ A free, source-available desktop client for all your repositories: commit graph,
 - Creates, switches, renames and deletes branches, and stashes unfinished work
 - Searches commits by message, author, id or changed file
 - Pulls and pushes with your existing Git credentials, and never forces
-- Lists, opens, closes, reopens and comments on issues
-- Lists pull requests and merge requests
+- Collects the issues and requests of all accounts in one inbox
+- Opens, closes, labels, assigns and comments on issues
+- Reviews pull and merge requests: changes, comments on lines, approval and merging
+- Shows CI results on commits and requests
 - Interface in English and Turkish, light and dark
 
 ## Install
@@ -43,7 +45,7 @@ The commit graph works without an account. For issues and requests, open *Settin
 
 | Service | Token |
 | --- | --- |
-| GitHub | Fine-grained token with *Issues: read and write* and *Pull requests: read* |
+| GitHub | Fine-grained token with write access to *Issues*, *Pull requests* and *Contents* (for merging), and read access to *Actions* and *Commit statuses*. *Create a token* in Budak selects these |
 | GitLab | Personal access token with the `api` scope |
 
 For a company server, replace the server address with your own, such as `https://gitlab.example.com`. Certificates trusted by your system are accepted, including internal ones.

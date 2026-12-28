@@ -8,7 +8,7 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 
 ![Budak'ta bir reponun commit graph'ı](docs/screenshot.tr.png)
 
-> **Erken sürüm.** Budak commit, dal, stash, pull ve push işlerini yapar. Rebase, çakışma çözme ve istek inceleme henüz yok. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
+> **Erken sürüm.** Budak commit, dal, stash, pull ve push işlerini yapar. İstekleri inceleyip birleştirir de. Rebase ve çakışma çözme henüz yok. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
 
 ## Şu an neler yapıyor?
 
@@ -18,8 +18,10 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 - Dal açar, değiştirir, yeniden adlandırır ve siler; yarım işi stash'ler
 - Commit'leri mesaja, yazara, kimliğe veya değişen dosyaya göre arar
 - Var olan Git kimlik bilgilerinle pull ve push yapar, sunucudaki geçmişi asla zorla değiştirmez
-- Issue'ları listeler, açar, kapatır, yeniden açar ve yorum ekler
-- Pull request ve merge request'leri listeler
+- Bütün hesaplarındaki issue ve istekleri tek gelen kutusunda toplar
+- Issue açar, kapatır, etiketler, birine atar, yorum yazar
+- Pull ve merge request'leri inceler: değişiklikler, satıra yorum, onay ve birleştirme
+- Commit ve isteklerde CI sonuçlarını gösterir
 - Türkçe ve İngilizce arayüz, açık ve koyu tema
 
 ## Kurulum
@@ -43,7 +45,7 @@ Commit graph hesap olmadan da çalışır. Issue ve istekler için *Ayarlar*'dan
 
 | Servis | Token |
 | --- | --- |
-| GitHub | *Issues: read and write* ve *Pull requests: read* izinli fine-grained token |
+| GitHub | *Issues*, *Pull requests* ve *Contents* (birleştirmek için) yazma, *Actions* ve *Commit statuses* okuma izinli fine-grained token. Budak'taki *Token oluştur* bunları hazır seçer |
 | GitLab | `api` yetkili personal access token |
 
 Şirket sunucusu için sunucu adresini kendi adresinle değiştir, örneğin `https://gitlab.example.com`. Sisteminin güvendiği sertifikalar, şirket içi olanlar dahil, kabul edilir.

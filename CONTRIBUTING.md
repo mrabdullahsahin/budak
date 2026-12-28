@@ -24,6 +24,7 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src-tauri/src/branches.rs`, `stash.rs` | Branches and the stash |
 | `src-tauri/src/safety.rs` | Test that random sequences of actions never lose work |
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
+| `src/Markdown.tsx` | Text from issues and comments. It comes from strangers, so it never becomes HTML |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |
 | `src-tauri/src/commands.rs` | What the interface may call |
 | `site/` | Website, in English and Turkish |

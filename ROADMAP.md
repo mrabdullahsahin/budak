@@ -17,19 +17,19 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Pull and push
 - [x] Notice when a new version is out, which can be turned off
 
-## 0.2.1: Branches and search (current)
+## 0.2.1: Branches and search
 
 - [x] Create, switch, rename and delete branches
 - [x] Stash
 - [x] Search commits by message, author and file
 
-## 0.3: Reviews and planning
+## 0.3: Reviews and planning (current)
 
-- [ ] One inbox for issues and requests across all repositories
-- [ ] Read, comment on, approve and merge pull and merge requests
-- [ ] Issue labels, assignees and milestones
-- [ ] Rendered Markdown
-- [ ] CI status on commits and requests
+- [x] One inbox for issues and requests across all repositories
+- [x] Read, comment on, approve and merge pull and merge requests
+- [x] Issue labels, assignees and milestones
+- [x] Rendered Markdown
+- [x] CI status on commits and requests
 
 ## 0.4: History editing
 

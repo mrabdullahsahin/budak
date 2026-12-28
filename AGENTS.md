@@ -12,6 +12,7 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - Work for both GitHub and GitLab, including GitLab under a sub-path and nested groups. A new forge function needs both versions and a test in `forge/mod.rs`.
 - What changes a repository lives in `work.rs`, `branches.rs` or `stash.rs` and goes through `git::write`. It must not lose uncommitted work, overwrite files or force a push, and it needs a test on a temporary repository. Add it to the random actions in `safety.rs` too.
 - Git replaces ignored files such as `.env` without asking. Pass `--no-overwrite-ignore` where it works (`switch`), and call `protect_local_files` where it does not (`merge`, `stash apply`).
+- A service needs every function in `forge/github.rs` and `forge/gitlab.rs`, with a test in `forge/review_tests.rs` for its answers, including refusals. Merging and approving always send the commit that was looked at.
 - Name stash entries by commit id, never by `stash@{n}`, which changes when another program adds one.
 - Line numbers from the interface are valid only for the diff they were read from. `stage_lines` checks this with the diff's id; keep that check.
 

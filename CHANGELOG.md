@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.3.0
+
+- Inbox: issues and requests of all accounts in one list, with what is assigned to you or waits for your review first
+- Pull and merge requests: read the description and conversation, see the changes, comment on single lines, approve, ask for changes, merge and close
+- A merge asks first, and is refused if new commits arrived since you looked
+- Change labels, assigned people and milestone of issues and requests
+- Formatted Markdown. Images appear as links, so that reading a comment tells nobody about it
+- CI results on commits and requests
+- GitHub tokens now need write access to Pull requests, and to Contents for merging. *Create a token* selects the right permissions
+
 ## 0.2.1
 
 - Branches: create, switch, rename and delete, also from an older commit or a branch on the server. A deleted branch can be restored right away
