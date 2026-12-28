@@ -49,7 +49,7 @@ button {
   border-radius: 5px;
   background: var(--bg);
 }
-button:hover:enabled { background: var(--raised); }
+button:where(:not(.primary)):hover:enabled { background: var(--raised); }
 button:disabled { opacity: 0.5; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.primary:hover:enabled { filter: brightness(1.08); }
