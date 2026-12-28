@@ -1,10 +1,12 @@
-// Builds the website into site/dist. No packages needed: `node site/build.mjs`.
+// Builds the website into site/dist: `npm run site`. That also builds the demo, which is the app itself.
 // SITE_URL changes the address, for example when the site moves to its own domain.
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { crc32 } from "node:zlib";
 
 const root = import.meta.dirname;
 const out = join(root, "dist");
+mkdirSync(out, { recursive: true });
 const site = (process.env.SITE_URL ?? "https://mrabdullahsahin.github.io/budak").replace(/\/$/, "");
 const basePath = new URL(site).pathname.replace(/\/$/, "");
 const repo = "https://github.com/mrabdullahsahin/budak";
@@ -14,12 +16,16 @@ const updated = "2026-12-28";
 const text = {
   en: {
     skip: "Skip to content", menu: "Main", features: "Features", compare: "Compare", gitlab: "Self-hosted GitLab",
+    changelog: "Changelog", brand: "Brand", press: "Press", privacyPage: "Privacy",
+    demo: "Try it in this page", demoTitle: "Budak with sample data",
     download: "Download", source: "Source code", other: "Türkçe", privacy: "This site sets no cookies and collects no data.",
     license: "Free to use under PolyForm Shield", roadmap: "Roadmap", security: "Report a security problem", footer: "More",
     names: "Git, GitHub, GitLab and other product names belong to their owners. Budak is independent of them.",
   },
   tr: {
     skip: "İçeriğe geç", menu: "Ana menü", features: "Özellikler", compare: "Karşılaştırma", gitlab: "Kendi GitLab sunucun",
+    changelog: "Sürüm notları", brand: "Marka", press: "Basın", privacyPage: "Gizlilik",
+    demo: "Bu sayfada dene", demoTitle: "Örnek verilerle Budak",
     download: "İndir", source: "Kaynak kodu", other: "English", privacy: "Bu site çerez kullanmaz, veri toplamaz.",
     license: "PolyForm Shield lisansıyla ücretsiz", roadmap: "Yol haritası", security: "Güvenlik açığı bildir", footer: "Diğer",
     names: "Git, GitHub, GitLab ve diğer ürün adları sahiplerine aittir. Budak onlardan bağımsızdır.",
@@ -31,6 +37,10 @@ const pages = [
   { id: "home", en: "", tr: "tr/" },
   { id: "compare", en: "compare/", tr: "tr/karsilastirma/" },
   { id: "gitlab", en: "self-hosted-gitlab/", tr: "tr/kendi-gitlab-sunucun/" },
+  { id: "changelog", en: "changelog/", tr: "tr/surum-notlari/" },
+  { id: "brand", en: "brand/", tr: "tr/marka/" },
+  { id: "press", en: "press/", tr: "tr/basin/" },
+  { id: "privacy", en: "privacy/", tr: "tr/gizlilik/" },
 ];
 const pathOf = (id, lang) => pages.find((p) => p.id === id)[lang];
 const escape = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -41,14 +51,23 @@ function write(path, content) {
   writeFileSync(file, content);
 }
 
-function shot(lang, name, alt, eager) {
+/** Pixel size of each screenshot. They are taken at double density. */
+const shots = { history: [2480, 1520], repos: [560, 752], graph: [1400, 744], issues: [1920, 652], account: [1076, 582] };
+
+function shot(lang, name, alt) {
+  const hero = name === "history";
+  const [width, height] = shots[name];
   const src = (theme, size = "") => `${basePath}/assets/${lang}-${theme}-${name}${size}.webp`;
-  const set = (theme) => `${src(theme, "-1080")} 1080w, ${src(theme)} 2156w`;
-  const sizes = "(min-width: 1240px) 1080px, (min-width: 641px) 90vw, 135vw";
-  return `<picture class="shot">
-<source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sizes}">
-<img src="${src("light", "-1080")}" srcset="${set("light")}" sizes="${sizes}" width="2156" height="1398" alt="${escape(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}>
+  const set = (theme) => (hero ? `${src(theme, "-1240")} 1240w, ${src(theme)} 2480w` : src(theme));
+  const sizes = hero ? ' sizes="(min-width: 1400px) 1240px, (min-width: 641px) 90vw, 150vw"' : "";
+  const picture = `<picture>
+<source media="(prefers-color-scheme: dark)" srcset="${set("dark")}"${sizes}>
+<img src="${src("light", hero ? "-1240" : "")}"${hero ? ` srcset="${set("light")}"${sizes}` : ""} width="${width / 2}" height="${height / 2}" alt="${escape(alt)}" ${hero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}>
 </picture>`;
+  if (!hero) return `<div class="shot ${name}">${picture}</div>`;
+  const t = text[lang];
+  return `<div class="shot window" data-demo="${basePath}/demo/?lang=${lang}" data-title="${t.demoTitle}">${picture}
+<button type="button" class="button try" hidden>${t.demo}</button></div>`;
 }
 
 function comparison(lang, short) {
@@ -90,7 +109,7 @@ function structuredData(page, lang, meta, html, url) {
     author: { "@type": "Person", name: "Abdullah Sahin", url: "https://github.com/mrabdullahsahin" },
   };
   const graph = page.id === "home" ? [app] : [
-    { "@type": "TechArticle", headline: meta.title, description: meta.description, dateModified: updated, inLanguage: lang, url,
+    { "@type": page.id === "gitlab" || page.id === "compare" ? "TechArticle" : "WebPage", headline: meta.title, description: meta.description, dateModified: updated, inLanguage: lang, url,
       author: app.author, about: { "@id": app["@id"] } },
     { "@type": "BreadcrumbList", itemListElement: [
       { "@type": "ListItem", position: 1, name: "Budak", item: `${site}/${pathOf("home", lang)}` },
@@ -114,7 +133,7 @@ function render(page, lang) {
   const url = `${site}/${page[lang]}`;
   const link = (id) => `${basePath}/${pathOf(id, lang)}`;
   const html = source
-    .replace(/\{\{shot (\w+) "(.*?)"( eager)?\}\}/g, (_, name, alt, eager) => shot(lang, name, alt, eager))
+    .replace(/\{\{shot (\w+) "(.*?)"\}\}/g, (_, name, alt) => shot(lang, name, alt))
     .replace(/\{\{comparison( short)?\}\}/g, (_, short) => comparison(lang, short))
     .replace(/\{\{link (\w+)\}\}/g, (_, id) => link(id))
     .replaceAll("{{repo}}", repo)
@@ -138,6 +157,8 @@ function render(page, lang) {
 <link rel="preload" href="${basePath}/assets/familjen.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${basePath}/style.css">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7fbf7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101815">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Budak">
 <meta property="og:title" content="${escape(meta.title)}">
@@ -153,10 +174,11 @@ function render(page, lang) {
 <body>
 <a class="skip" href="#content">${t.skip}</a>
 <header class="top">
-<a class="brand" href="${link("home")}"><img src="${basePath}/assets/icon.svg" width="28" height="28" alt="">Budak</a>
+<a class="home-link" href="${link("home")}"><img src="${basePath}/assets/icon.svg" width="28" height="28" alt="">Budak</a>
 <nav aria-label="${t.menu}">
 <a href="${link("compare")}"${current("compare")}>${t.compare}</a>
 <a href="${link("gitlab")}"${current("gitlab")}>${t.gitlab}</a>
+<a href="${link("changelog")}"${current("changelog")}>${t.changelog}</a>
 <a href="${repo}">GitHub</a>
 <a href="${basePath}/${page[other]}" lang="${other}" hreflang="${other}">${t.other}</a>
 </nav>
@@ -171,6 +193,9 @@ ${html}
 <a href="${repo}/blob/main/ROADMAP.md">${t.roadmap}</a>
 <a href="${repo}/blob/main/LICENSE.md">${t.license}</a>
 <a href="${repo}/security">${t.security}</a>
+<a href="${link("privacy")}"${current("privacy")}>${t.privacyPage}</a>
+<a href="${link("brand")}"${current("brand")}>${t.brand}</a>
+<a href="${link("press")}"${current("press")}>${t.press}</a>
 </nav>
 <p>${t.privacy} ${t.names}</p>
 </footer>
@@ -182,13 +207,58 @@ ${html}
   return { url, meta };
 }
 
-rmSync(out, { recursive: true, force: true });
+/** An uncompressed zip file; the images inside are compressed already. */
+function zip(files) {
+  const parts = [];
+  const directory = [];
+  let offset = 0;
+  for (const [name, data] of files) {
+    const title = Buffer.from(name);
+    const fields = Buffer.alloc(26);
+    fields.writeUInt16LE(20, 0);
+    fields.writeUInt16LE(0x21, 8); // 1 January 1980, so builds are identical
+    fields.writeUInt32LE(crc32(data), 10);
+    fields.writeUInt32LE(data.length, 14);
+    fields.writeUInt32LE(data.length, 18);
+    fields.writeUInt16LE(title.length, 22);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt32LE(offset, 10);
+    directory.push(Buffer.from("PK\x01\x02\x14\x00", "latin1"), fields, tail, title);
+    parts.push(Buffer.from("PK\x03\x04", "latin1"), fields, title, data);
+    offset += 4 + fields.length + title.length + data.length;
+  }
+  const index = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", 0, "latin1");
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(index.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, index, end]);
+}
+
+for (const page of readdirSync(out, { withFileTypes: true, recursive: false }).filter((e) => e.name !== "demo")) {
+  rmSync(join(out, page.name), { recursive: true });
+}
 cpSync(join(root, "assets"), join(out, "assets"), { recursive: true });
 write("style.css", readFileSync(join(root, "style.css"), "utf8").replaceAll("{{base}}", basePath));
 cpSync(join(root, "site.js"), join(out, "site.js"));
 
 const built = {};
 for (const page of pages) for (const lang of ["en", "tr"]) built[`${lang}/${page.id}`] = render(page, lang);
+
+for (const lang of ["en", "tr"]) {
+  if (!readFileSync(join(root, "pages", lang, "changelog.html"), "utf8").includes(`<h2>${version}</h2>`)) {
+    throw new Error(`Version ${version} is missing from site/pages/${lang}/changelog.html`);
+  }
+}
+
+const read = (path) => readFileSync(join(root, "assets", path));
+write("assets/budak-press-kit.zip", zip([
+  ...readdirSync(join(root, "assets/brand")).map((f) => [`budak/logo/${f}`, read(`brand/${f}`)]),
+  ...["en", "tr"].flatMap((l) => ["light", "dark"].flatMap((t) => ["history", "issues"].map((n) =>
+    [`budak/screenshots/${l}-${t}-${n}.webp`, read(`${l}-${t}-${n}.webp`)]))),
+]));
 
 const entries = pages.flatMap((page) =>
   ["en", "tr"].map(

@@ -1,6 +1,6 @@
 # The Budak name and logo
 
-The name "Budak", used for this software, and its [logo](docs/icon.svg) identify the project published by Abdullah Sahin. They are not registered trademarks. The [license](LICENSE.md) covers the code; it does not give rights to the name or logo.
+The name "Budak", used for this software, and its [logo](https://mrabdullahsahin.github.io/budak/brand/) identify the project published by Abdullah Sahin. They are not registered trademarks. The [license](LICENSE.md) covers the code; it does not give rights to the name or logo.
 
 **You do not need permission to**
 

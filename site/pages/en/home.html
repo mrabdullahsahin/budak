@@ -1,21 +1,25 @@
-<!--{"title":"Budak: all your Git repositories, branches and issues in one window","description":"Budak is a free desktop app that shows every Git repository you work on, with its commit graph and its GitHub or GitLab issues. Works with your own GitLab server."}-->
+<!--{"title":"Budak: every Git repository you work on, in one window","description":"Budak is a free desktop app that shows every Git repository you work on, with its commit graph and its GitHub or GitLab issues. Works with your own GitLab server."}-->
 <section class="hero">
-<h1>All your repositories, branches and issues in one window</h1>
+<h1>Every Git repository you work on, in one window</h1>
 <p class="lead">Budak is a free desktop app for developers with more projects than they can keep in their head. It finds the repositories on your computer, draws their history and brings in their issues from GitHub or GitLab.</p>
+<div>
 <p class="actions"><a class="button" href="{{repo}}/releases">Download Budak</a> <a href="{{repo}}">See the source on GitHub</a></p>
 <p class="note">Windows, macOS and Linux. Free for private repositories and at work.</p>
+</div>
 </section>
 
-{{shot history "Budak with eight repositories on the left and the commit graph of warehouse-api on the right, showing three branches merging into main" eager}}
+{{shot history "Budak with eight repositories on the left and the commit graph of warehouse-api on the right, showing three branches merging into main"}}
 
-<section id="features">
+<section class="feature" id="features">
 <h2>Pick up where you left off</h2>
 <p>Choose the folder that holds your projects. Budak lists every repository in it, the latest one first, and shows what you left behind: files you have not committed, commits you have not pushed, and work waiting on the server.</p>
+{{shot repos "Eight repositories with their branch, last activity and unfinished work"}}
 </section>
 
-<section>
+<section class="feature">
 <h2>Read the history of any branch</h2>
 <p>Every branch and tag has its own line in the commit graph, so you can see where work started and where it was merged. Select a commit to see the files it changed and the exact lines.</p>
+{{shot graph "Commit graph in which three branches leave main and merge back"}}
 </section>
 
 <section class="wide">
@@ -24,9 +28,10 @@
 {{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
 </section>
 
-<section>
+<section class="feature">
 <h2>Bring your company's GitLab</h2>
 <p>Budak connects to a GitLab server that your company runs, including one inside a VPN or installed under a sub-path. This is part of the free app. <a href="{{link gitlab}}">Connect your own GitLab server</a>.</p>
+{{shot account "Form for adding a GitLab server by its address and an access token"}}
 </section>
 
 <section class="name" id="name">
@@ -35,7 +40,7 @@
 <svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
 </div>
 <p class="say"><strong lang="tr">bu·dak</strong> <span>boo-<b>DAHK</b></span> <span class="ipa">/buˈdak/</span></p>
-<p><button type="button" class="button" data-say="{{base}}/assets/budak-word.mp3" hidden>Hear the name</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Hear it in a Turkish sentence</button><noscript><a href="{{base}}/assets/budak-word.mp3">Hear the name</a></noscript></p>
+<p><button type="button" class="button outline" data-say="{{base}}/assets/budak-word.mp3" hidden>Hear the name</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Hear it in a Turkish sentence</button><noscript><a href="{{base}}/assets/budak-word.mp3">Hear the name</a></noscript></p>
 <p><em>Budak</em> is Turkish for the point on a tree where a branch begins. The sentence you can hear, <span lang="tr">“Budak, ağaçta dalın çıktığı yerdir”</span>, says just that. In Git, that point is where new work starts.</p>
 </section>
 

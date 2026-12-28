@@ -1,21 +1,25 @@
-<!--{"title":"Budak: bütün Git repoların, dalların ve issue'ların tek pencerede","description":"Budak, üzerinde çalıştığın bütün Git repolarını commit graph'ı ve GitHub ya da GitLab issue'larıyla gösteren ücretsiz bir masaüstü uygulaması. Kendi GitLab sunucunla da çalışır."}-->
+<!--{"title":"Budak: bütün Git repoların tek pencerede","description":"Budak, üzerinde çalıştığın bütün Git repolarını commit graph'ı ve GitHub ya da GitLab issue'larıyla gösteren ücretsiz bir masaüstü uygulaması. Kendi GitLab sunucunla da çalışır."}-->
 <section class="hero">
-<h1>Bütün repoların, dalların ve issue'ların tek pencerede</h1>
+<h1>Bütün Git repoların tek pencerede</h1>
 <p class="lead">Budak, projeleri aklında tutamayacağı kadar çoğalan geliştiriciler için ücretsiz bir masaüstü uygulaması. Bilgisayarındaki repoları bulur, geçmişlerini çizer, issue'larını GitHub'dan veya GitLab'dan getirir.</p>
+<div>
 <p class="actions"><a class="button" href="{{repo}}/releases">Budak'ı indir</a> <a href="{{repo}}">Kaynak koduna bak</a></p>
 <p class="note">Windows, macOS ve Linux. Özel repolarda ve iş yerinde de ücretsiz.</p>
+</div>
 </section>
 
-{{shot history "Budak penceresi: solda sekiz repo, sağda warehouse-api reposunun main dalına birleşen üç dallı commit graph'ı" eager}}
+{{shot history "Budak penceresi: solda sekiz repo, sağda warehouse-api reposunun main dalına birleşen üç dallı commit graph'ı"}}
 
-<section id="features">
+<section class="feature" id="features">
 <h2>Kaldığın yerden devam et</h2>
 <p>Projelerinin durduğu klasörü seç. Budak içindeki bütün repoları, en son çalıştığın en üstte olacak şekilde listeler. Yarım bıraktıklarını da gösterir: commit'lemediğin dosyalar, göndermediğin commit'ler, sunucuda seni bekleyenler.</p>
+{{shot repos "Dalı, son hareketi ve yarım kalan işiyle sekiz repo"}}
 </section>
 
-<section>
+<section class="feature">
 <h2>Her dalın geçmişini oku</h2>
 <p>Commit graph'ta her dalın ve tag'in yeri belli; bir işin nerede başlayıp nerede birleştiğini görürsün. Bir commit seç, değiştirdiği dosyalara ve satırlara bak.</p>
+{{shot graph "Üç dalın main'den ayrılıp yeniden birleştiği commit graph"}}
 </section>
 
 <section class="wide">
@@ -24,9 +28,10 @@
 {{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
 </section>
 
-<section>
+<section class="feature">
 <h2>Şirketinin GitLab'ını bağla</h2>
 <p>Budak, şirketinin kendi kurduğu GitLab sunucusuna bağlanır; VPN arkasında ya da alt adreste kurulu olsa da çalışır. Bu özellik de ücretsiz. <a href="{{link gitlab}}">Kendi GitLab sunucunu bağla</a>.</p>
+{{shot account "Adres ve erişim token'ıyla GitLab sunucusu ekleme formu"}}
 </section>
 
 <section class="name" id="name">
@@ -35,7 +40,7 @@
 <svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
 </div>
 <p class="say"><strong>bu·dak</strong> <span class="ipa">/buˈdak/</span></p>
-<p><button type="button" class="button" data-say="{{base}}/assets/budak-word.mp3" hidden>Adı dinle</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Cümle içinde dinle</button><noscript><a href="{{base}}/assets/budak-word.mp3">Adı dinle</a></noscript></p>
+<p><button type="button" class="button outline" data-say="{{base}}/assets/budak-word.mp3" hidden>Adı dinle</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Cümle içinde dinle</button><noscript><a href="{{base}}/assets/budak-word.mp3">Adı dinle</a></noscript></p>
 <p>Budak, ağaçta dalın çıktığı yerdir. Git'te de yeni bir iş tam orada, dalın gövdeden ayrıldığı noktada başlar. “Dal budak salmak” ise yayılıp çoğalmak demek; projelerin de zamanla yaptığı bu.</p>
 </section>
 

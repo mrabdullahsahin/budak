@@ -4,6 +4,8 @@
 
 - `pages/en`, `pages/tr`: the text of each page. Change both languages together.
 - `comparison.json`: the comparison table. Check the sources named on the page before changing it, and update the dates in `build.mjs` and on both comparison pages.
+- `demo/`: the app's own interface with sample data in place of the Rust side. The home page offers it on wide screens. When a command is added to `src/api.ts`, answer it in `demo/main.ts`.
+- `assets/brand`: logo files, also packed into the press kit.
 - `build.mjs`: header, footer, metadata, sitemap, robots.txt and llms.txt. Set `SITE_URL` to build for another address.
 
 The pronunciation was generated with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3). The typeface is [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) under the [Open Font License](assets/familjen-OFL.txt).
