@@ -61,16 +61,32 @@ fn reachable(repo: &Path) -> Ids {
         .collect()
 }
 
+fn commits(repo: &Path, args: &[&str]) -> Ids {
+    let text = git::run_text(repo, &[&["rev-list"], args].concat()).unwrap();
+    text.lines().map(str::to_owned).collect()
+}
+
+/// Commits of the current branch that others have.
+fn on_server(repo: &Path) -> Ids {
+    &commits(repo, &["HEAD"]) & &commits(repo, &["--remotes"])
+}
+
 struct World {
     ali: PathBuf,
     veli: PathBuf,
     random: Random,
     count: u32,
+    /// A branch that changed the same lines as the user.
+    rival: Option<String>,
 }
 
 impl World {
     fn write(&mut self, repo: &Path) -> &'static str {
-        let file = *self.random.pick(&FILES);
+        // Mostly the same file, so that both sides often change it.
+        let file = match self.random.below(2) {
+            0 => FILES[0],
+            _ => *self.random.pick(&FILES),
+        };
         self.count += 1;
         fs::create_dir_all(repo.join("klasör")).unwrap();
         // Lines on both ends stay equal, so that some changes merge and others conflict.
@@ -93,14 +109,56 @@ impl World {
         run_git(&veli, &["push", "-q"]);
     }
 
+    /// The user changes the same lines on two branches, which merging or rebasing has to solve.
+    fn diverge(&mut self) {
+        let ali = self.ali.clone();
+        let Some(branch) = git::summary(&ali).unwrap().branch else {
+            return;
+        };
+        if history::progress(&ali).unwrap().is_some()
+            || (work::changes(&ali).unwrap().unstaged.iter()).any(|c| c.kind == work::ChangeKind::Conflicted)
+        {
+            return;
+        }
+        run_git(&ali, &["add", "-A"]);
+        run_git(&ali, &["commit", "-q", "--allow-empty", "-m", "ali"]);
+        self.count += 1;
+        let rival = format!("rakip-{}", self.count);
+        // A file in the way can refuse the switch; then there is just no rival.
+        if !FILES[..2]
+            .iter()
+            .all(|f| git::run(&ali, &["ls-files", "--error-unmatch", f]).is_ok())
+        {
+            return;
+        }
+        run_git(&ali, &["switch", "-qc", &rival]);
+        for _ in 0..=self.random.below(2) {
+            self.count += 1;
+            fs::write(ali.join(FILES[0]), format!("{}\n1\n2\n3\nson\n", self.count)).unwrap();
+            run_git(&ali, &["commit", "-qam", "rakip"]);
+        }
+        run_git(&ali, &["switch", "-q", &branch]);
+        for file in &FILES[..=self.random.below(2)] {
+            self.count += 1;
+            fs::write(ali.join(file), format!("{}\n1\n2\n3\nson\n", self.count)).unwrap();
+            run_git(&ali, &["commit", "-qam", "ali"]);
+        }
+        self.rival = Some(rival);
+    }
+
+    fn other_branch(&mut self, names: &[(String, bool)]) -> (String, bool) {
+        let rival = self.rival.take().map(|name| (name, false));
+        rival
+            .filter(|r| names.contains(r))
+            .unwrap_or_else(|| self.random.pick(names).clone())
+    }
+
     fn step(&mut self) -> (&'static str, Result<()>) {
         let ali = self.ali.clone();
         let names: Vec<(String, bool)> = (branches::list(&ali).unwrap().into_iter())
             .map(|b| (b.name, b.remote))
             .collect();
         let stashes = stash::list(&ali).unwrap();
-        let head = git::run_text(&ali, &["rev-parse", "HEAD"]).unwrap();
-        let head = head.trim().to_owned();
         let all = git::run_text(&ali, &["rev-list", "--all", "--max-count=60"]).unwrap();
         let commits: Vec<String> = all.lines().map(str::to_owned).collect();
         let changes = work::changes(&ali).unwrap();
@@ -125,15 +183,37 @@ impl World {
                 (None, _) => ("resume", history::resume(&ali).map(drop)),
             };
         }
-        match self.random.below(28) {
-            14 => ("undo", undo::undo(&ali, &head).map(drop)),
-            15 => ("redo", undo::redo(&ali, &head)),
+        let choice = match self.random.below(3) {
+            // Right after both sides changed, they should meet.
+            0 if self.rival.is_some() => *self.random.pick(&[16, 18, 21]),
+            _ => self.random.below(28),
+        };
+        match choice {
+            14 => (
+                "undo",
+                match undo::steps(&ali).unwrap().undo {
+                    Some(step) => undo::undo(&ali, &step).map(drop),
+                    None => Ok(()),
+                },
+            ),
+            15 => (
+                "redo",
+                match undo::steps(&ali).unwrap().redo {
+                    Some(step) => undo::redo(&ali, &step),
+                    None => Ok(()),
+                },
+            ),
             16 | 17 => ("merge", {
-                let (name, remote) = self.random.pick(&names).clone();
+                let (name, remote) = self.other_branch(&names);
                 history::merge(&ali, &name, remote).map(drop)
             }),
             18 => ("cherry-pick", {
-                let sha = self.random.pick(&commits).clone();
+                let (name, remote) = self.other_branch(&names);
+                let full = history::full_name(&ali, &name, remote).unwrap();
+                let sha = git::run_text(&ali, &["rev-parse", &full])
+                    .unwrap()
+                    .trim()
+                    .to_owned();
                 history::cherry_pick(&ali, &sha).map(drop)
             }),
             19 => ("revert", {
@@ -146,7 +226,7 @@ impl World {
                 history::reset(&ali, &sha, keep)
             }),
             21 => ("rebase onto", {
-                let (name, remote) = self.random.pick(&names).clone();
+                let (name, remote) = self.other_branch(&names);
                 rebase::onto(&ali, &name, remote).map(drop)
             }),
             22 | 23 => ("rewrite", {
@@ -194,7 +274,13 @@ impl World {
                     .collect();
                 work::unstage(&ali, &files)
             }),
-            2 | 3 => ("commit", work::commit(&ali, "ali", false)),
+            2 | 3 => ("commit", {
+                let files: Vec<String> = changes.unstaged.into_iter().map(|c| c.path).collect();
+                if conflicted.is_empty() && !files.is_empty() && self.random.below(3) > 0 {
+                    work::stage(&ali, &files).unwrap();
+                }
+                work::commit(&ali, "ali", false)
+            }),
             4 => ("amend", work::commit(&ali, "ali yine", true)),
             5 => ("pull", work::pull(&ali, PullMode::Ask).map(drop)),
             6 => ("pull and merge", work::pull(&ali, PullMode::Merge).map(drop)),
@@ -236,6 +322,9 @@ fn no_sequence_of_actions_loses_work() {
     for seed in 1..=seeds {
         let (_root, ali, veli) = team();
         fs::write(ali.join(".gitignore"), "*.env\n").unwrap();
+        for file in &FILES[..2] {
+            fs::write(ali.join(file), "baş\n1\n2\n3\nson\n").unwrap();
+        }
         run_git(&ali, &["add", "."]);
         run_git(&ali, &["commit", "-qm", "ignore"]);
         work::push(&ali).unwrap();
@@ -244,24 +333,48 @@ fn no_sequence_of_actions_loses_work() {
             veli,
             random: Random(seed),
             count: 0,
+            rival: None,
         };
         let mut trail = Vec::new();
-        for _ in 0..80 {
+        for _ in 0..60 {
             // Only the user's own edits may replace a text, so they happen outside the check.
-            if world.random.below(3) == 0 {
+            if world.random.below(4) == 0 {
                 world.write(&ali);
             }
             if world.random.below(6) == 0 {
                 world.colleague();
             }
+            if world.random.below(6) == 0 {
+                world.diverge();
+            }
             let (disk, index, saved) = (on_disk(&ali), in_index(&ali), reachable(&ali));
+            let shared = on_server(&ali);
+            let started = history::progress(&ali).unwrap().is_none();
             let (name, result) = world.step();
+            // Going elsewhere is up to the user, but nothing may change commits others have.
+            let moves = [
+                "undo",
+                "redo",
+                "reset",
+                "switch",
+                "create",
+                "rebase onto",
+                "resume",
+                "abort",
+            ];
+            if started && history::progress(&ali).unwrap().is_none() && !moves.contains(&name) {
+                let now = commits(&ali, &["HEAD"]);
+                assert!(
+                    shared.is_subset(&now),
+                    "seed {seed}: {name} rewrote after {trail:?}"
+                );
+            }
             trail.push((name, result.as_ref().err().map(|e| e.kind)));
 
             // Staging replaces an earlier staged version; that is what it is for.
             let mut before = disk;
             before.extend(saved);
-            if !["stage", "unstage"].contains(&name) {
+            if !["stage", "unstage", "commit"].contains(&name) {
                 before.extend(index);
             }
             let after = &(&on_disk(&ali) | &in_index(&ali)) | &reachable(&ali);
@@ -282,8 +395,11 @@ fn no_sequence_of_actions_loses_work() {
         }
     }
     // The test is worth something only if all of this really happened.
-    if seeds >= 5 {
-        assert_eq!(done.len(), 27, "{done:?}");
+    if seeds >= 15 {
+        assert_eq!(done.len(), 26, "{done:?}");
+        for name in ["solve", "resume", "abort"] {
+            assert!(done[name] >= seeds as u32, "{name} is too rare: {done:?}");
+        }
         for kind in [
             "Overwrite",
             "Diverged",

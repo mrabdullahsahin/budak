@@ -3,7 +3,7 @@
 //!
 //! All of these start only from a clean state, so giving up always leads back to it.
 
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use serde::Serialize;
 
@@ -133,8 +133,16 @@ fn head(repo: &Path) -> Result<String> {
 pub fn settle(repo: &Path, run: impl FnOnce() -> Result<()>) -> Result<Outcome> {
     let before = head(repo)?;
     let result = run();
-    if progress(repo)?.is_some() {
-        return Ok(Outcome::Conflicts);
+    if let Some(now) = progress(repo)? {
+        return match result {
+            // Not a conflict, but for example a hook or signing that failed. Everything was
+            // clean before, so going back loses nothing, and the reason can be shown.
+            Err(e) if now.conflicts == 0 && !is_empty_stop(&e) => {
+                git::write(repo, &[command(now.operation), "--abort"], b"")?;
+                Err(e)
+            }
+            _ => Ok(Outcome::Conflicts),
+        };
     }
     result?;
     Ok(if head(repo)? == before {
@@ -142,6 +150,12 @@ pub fn settle(repo: &Path, run: impl FnOnce() -> Result<()>) -> Result<Outcome> 
     } else {
         Outcome::Done
     })
+}
+
+/// Git asks what to do with a commit that has nothing left.
+fn is_empty_stop(e: &AppError) -> bool {
+    let texts = ["is now empty", "make\nit empty", "make it empty"];
+    texts.iter().any(|t| e.message.contains(t))
 }
 
 /// The full name of a branch the user picked, which must exist.
@@ -156,20 +170,29 @@ pub fn full_name(repo: &Path, name: &str, remote: bool) -> Result<String> {
 pub fn merge(repo: &Path, name: &str, remote: bool) -> Result<Outcome> {
     let full = full_name(repo, name, remote)?;
     // Git writes the name into the message and the files, so it should be the one people know,
-    // unless a tag or another branch would be taken for it.
-    let others = [format!("refs/tags/{name}"), format!("refs/heads/{name}")];
-    let mut others = others.iter().filter(|r| **r != full);
-    let clear = others.all(|r| git::run(repo, &["show-ref", "--verify", "--quiet", r]).is_err());
+    // unless something else would be taken for it: a tag, another branch or the stash.
+    let clear =
+        git::run_text(repo, &["rev-parse", "--symbolic-full-name", name]).is_ok_and(|n| n.trim() == full);
     merge_ref(repo, if clear { name } else { &full })
 }
 
 pub fn merge_ref(repo: &Path, target: &str) -> Result<Outcome> {
     check_clean(repo)?;
-    work::protect_local_files(repo, "HEAD", target)?;
+    work::protect_from_merge(repo, target)?;
     settle(repo, || {
         git::write(
             repo,
-            &["merge", "--no-edit", "--quiet", "--no-autostash", target],
+            &[
+                "merge",
+                "--no-edit",
+                "--quiet",
+                "--no-autostash",
+                // The user's settings could turn these around.
+                "--ff",
+                "--commit",
+                "--no-squash",
+                target,
+            ],
             b"",
         )
     })
@@ -220,6 +243,9 @@ fn replay(repo: &Path, command: &str, options: &[&str], sha: &str) -> Result<Out
     Ok(outcome)
 }
 
+/// Tells in the reflog that the files stayed as they were.
+pub const KEEP: &str = "reset (keep)";
+
 /// Moves the current branch to another commit. With `keep`, the changes in between stay as
 /// staged changes; without, they are only in the commits, which undo can bring back.
 pub fn reset(repo: &Path, sha: &str, keep: bool) -> Result<()> {
@@ -233,7 +259,7 @@ pub fn reset(repo: &Path, sha: &str, keep: bool) -> Result<()> {
     // What is staged would become one with what the commits hold, or be forgotten.
     check_index(repo)?;
     if keep {
-        return reset_marked(repo, "--soft", sha, None);
+        return reset_marked(repo, "--soft", sha, Some(KEEP));
     }
     work::protect_local_files(repo, "HEAD", sha)?;
     reset_marked(repo, "--keep", sha, None)
@@ -255,7 +281,47 @@ pub fn abort(repo: &Path) -> Result<()> {
     if now.operation == Operation::Rebase {
         rebase::protect_rest(repo)?;
     }
+    aside::keep_staged(repo, &now.what)?;
     aside::keep(repo, &paths, &now.what)?;
+    // Git does not give up while a file differs from both the last commit and what is staged.
+    // All of it was just kept aside, so what is staged can stand in its place.
+    let names = |args: &[&str]| -> Result<HashSet<String>> {
+        let text = git::run_text(repo, args)?;
+        Ok(text
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect())
+    };
+    let staged = names(&[
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        "--diff-filter=AMT",
+        "--",
+    ])?;
+    let edited = names(&[
+        "diff-files",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        "--diff-filter=MDT",
+        "--",
+    ])?;
+    let both: Vec<String> = staged.intersection(&edited).cloned().collect();
+    if !both.is_empty() {
+        let args = [
+            "--literal-pathspecs",
+            "restore",
+            "--worktree",
+            "--quiet",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ];
+        git::write(repo, &args, &work::path_list(&both)?)?;
+    }
     git::write(repo, &[command(now.operation), "--abort"], b"")
 }
 
@@ -282,20 +348,44 @@ pub fn resume(repo: &Path) -> Result<Outcome> {
     if now.operation == Operation::Rebase {
         rebase::protect_rest(repo)?;
     }
-    let name = command(now.operation);
     let staged = git::run(repo, &["diff", "--cached", "--name-only"])?;
-    // Solving a conflict can mean that nothing of the commit is left.
-    let step = if staged.is_empty() && now.operation != Operation::Merge {
-        "--skip"
-    } else {
-        "--continue"
+    let result = match now.operation {
+        Operation::Rebase => rebase::go_on(repo, staged.is_empty()),
+        // Solving a conflict can mean that nothing of the commit is left.
+        Operation::CherryPick | Operation::Revert if staged.is_empty() => {
+            git::write(repo, &[command(now.operation), "--skip"], b"")
+        }
+        _ => finish(repo, now.operation),
     };
-    let result = git::write(repo, &[name, step], b"");
     match progress(repo)? {
         // The next commit of a rebase can stop as well.
-        Some(next) if next.operation == Operation::Rebase && next != now => Ok(Outcome::Conflicts),
-        _ => result.map(|()| Outcome::Done),
+        Some(next) if next.conflicts > 0 => Ok(Outcome::Conflicts),
+        Some(_) => result.map(|()| Outcome::Conflicts),
+        None => result.map(|()| Outcome::Done),
     }
+}
+
+/// Ends a merge, cherry-pick or revert with a commit. Git's own `--continue` would remove lines
+/// from the message that start with "#".
+fn finish(repo: &Path, operation: Operation) -> Result<()> {
+    let message = std::fs::read_to_string(git::git_path(repo, "MERGE_MSG")?).unwrap_or_default();
+    // Below this, Git lists the files that had conflicts.
+    let end = ["# ------------------------ >8", "# Conflicts:"];
+    let kept: Vec<&str> = (message.lines())
+        .take_while(|l| !end.iter().any(|e| l.starts_with(e)))
+        .collect();
+    let env: &[(&str, &std::ffi::OsStr)] = &[("GIT_REFLOG_ACTION", "revert".as_ref())];
+    let env = if operation == Operation::Revert { env } else { &[] };
+    let args = [
+        "commit",
+        "--quiet",
+        "--cleanup=whitespace",
+        "--allow-empty-message",
+        "--file=-",
+    ];
+    // Input that is empty would not be sent at all.
+    let text = format!("{}\n", kept.join("\n").trim());
+    git::write_env(repo, &args, text.as_bytes(), env)
 }
 
 #[cfg(test)]
@@ -397,6 +487,19 @@ pub mod tests {
             ("1\nçözüm\n3\n", "dal\n")
         );
         assert_eq!(abort(p).unwrap_err().kind, Kind::Outdated);
+
+        // What was staged counts as well, even if the file was changed again after that.
+        git(p, &["reset", "-q", "--hard"]);
+        fs::remove_file(p.join("dalda")).ok();
+        let saved = aside::list(p).unwrap().len();
+        merge(p, "dal", false).unwrap();
+        solve(p);
+        fs::write(p.join("ortak"), "sonra\n").unwrap();
+        abort(p).unwrap();
+        let entries = aside::list(p).unwrap();
+        assert_eq!(entries.len(), saved + 2);
+        let kept = |n: usize| git::run_text(p, &["show", &format!("{}:ortak", entries[n].sha)]).unwrap();
+        assert_eq!((kept(0).as_str(), kept(1).as_str()), ("sonra\n", "1\nçözüm\n3\n"));
     }
 
     #[test]
@@ -535,7 +638,7 @@ pub mod tests {
         reset(p, &start, false).unwrap();
         assert!(!p.join("a").exists());
         assert_eq!(text(p, "çay.txt"), "yarım\n");
-        undo::undo(p, &start).unwrap();
+        undo::undo(p, &undo::steps(p).unwrap().undo.unwrap()).unwrap();
         assert_eq!(sha(p, "HEAD"), top);
         assert_eq!(
             (text(p, "b").as_str(), text(p, "çay.txt").as_str()),

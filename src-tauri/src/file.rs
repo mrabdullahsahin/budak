@@ -86,7 +86,14 @@ pub struct BlameLine {
 
 pub fn blame(repo: &Path, path: &str) -> Result<Blame> {
     work::check_path(path)?;
-    let args = ["--literal-pathspecs", "blame", "--porcelain", "--", path];
+    let args = [
+        "--literal-pathspecs",
+        "blame",
+        "--porcelain",
+        "--no-textconv",
+        "--",
+        path,
+    ];
     let raw = git::run(repo, &args)?;
     if raw.len() > MAX_BYTES * 2 || raw.contains(&0) {
         return Err(AppError::new(Kind::Invalid, "not a text file, or too large"));

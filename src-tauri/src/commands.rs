@@ -301,19 +301,36 @@ pub async fn forget_discarded(path: String, sha: String) -> Result<()> {
     blocking(move || aside::forget(Path::new(&path), &sha)).await
 }
 
+/// Runs something that moves a branch, but only if it is still the one the user saw. Another
+/// program can switch at any time.
+async fn on_branch<T: Send + 'static>(
+    path: String,
+    branch: String,
+    run: impl FnOnce(&Path) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    blocking(move || {
+        let repo = Path::new(&path);
+        if git::summary(repo)?.branch.as_ref() != Some(&branch) {
+            return Err(AppError::new(Kind::Outdated, ""));
+        }
+        run(repo)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn undo_steps(path: String) -> Result<undo::Steps> {
     blocking(move || undo::steps(Path::new(&path))).await
 }
 
 #[tauri::command]
-pub async fn undo(path: String, from: String) -> Result<Option<String>> {
-    blocking(move || undo::undo(Path::new(&path), &from)).await
+pub async fn undo(path: String, step: undo::Step) -> Result<Option<String>> {
+    blocking(move || undo::undo(Path::new(&path), &step)).await
 }
 
 #[tauri::command]
-pub async fn redo(path: String, from: String) -> Result<()> {
-    blocking(move || undo::redo(Path::new(&path), &from)).await
+pub async fn redo(path: String, step: undo::Step) -> Result<()> {
+    blocking(move || undo::redo(Path::new(&path), &step)).await
 }
 
 #[tauri::command]
@@ -322,28 +339,28 @@ pub async fn progress(path: String) -> Result<Option<Progress>> {
 }
 
 #[tauri::command]
-pub async fn merge_branch(path: String, name: String, remote: bool) -> Result<Outcome> {
-    blocking(move || history::merge(Path::new(&path), &name, remote)).await
+pub async fn merge_branch(path: String, branch: String, name: String, remote: bool) -> Result<Outcome> {
+    on_branch(path, branch, move |repo| history::merge(repo, &name, remote)).await
 }
 
 #[tauri::command]
-pub async fn rebase_onto(path: String, name: String, remote: bool) -> Result<Outcome> {
-    blocking(move || rebase::onto(Path::new(&path), &name, remote)).await
+pub async fn rebase_onto(path: String, branch: String, name: String, remote: bool) -> Result<Outcome> {
+    on_branch(path, branch, move |repo| rebase::onto(repo, &name, remote)).await
 }
 
 #[tauri::command]
-pub async fn cherry_pick(path: String, sha: String) -> Result<Outcome> {
-    blocking(move || history::cherry_pick(Path::new(&path), &sha)).await
+pub async fn cherry_pick(path: String, branch: String, sha: String) -> Result<Outcome> {
+    on_branch(path, branch, move |repo| history::cherry_pick(repo, &sha)).await
 }
 
 #[tauri::command]
-pub async fn revert(path: String, sha: String) -> Result<Outcome> {
-    blocking(move || history::revert(Path::new(&path), &sha)).await
+pub async fn revert(path: String, branch: String, sha: String) -> Result<Outcome> {
+    on_branch(path, branch, move |repo| history::revert(repo, &sha)).await
 }
 
 #[tauri::command]
-pub async fn reset(path: String, sha: String, keep: bool) -> Result<()> {
-    blocking(move || history::reset(Path::new(&path), &sha, keep)).await
+pub async fn reset(path: String, branch: String, sha: String, keep: bool) -> Result<()> {
+    on_branch(path, branch, move |repo| history::reset(repo, &sha, keep)).await
 }
 
 #[tauri::command]

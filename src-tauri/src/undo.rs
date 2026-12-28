@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     error::{AppError, Kind, Result},
@@ -17,7 +17,7 @@ const REDO: &str = "budak-redo";
 /// Enough for any amount of clicking; older positions stay reachable through Git.
 const DEPTH: &str = "--max-count=200";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     Commit,
@@ -30,8 +30,11 @@ pub enum Action {
     Other,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The interface sends back the step it showed, so that nothing else is undone if the branch
+/// was changed elsewhere in the meantime.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Step {
+    pub branch: String,
     pub action: Action,
     /// Where the branch has to be now for this step to make sense.
     pub from: String,
@@ -51,6 +54,32 @@ struct Position {
     sha: String,
     /// `None` for the beginning of the branch, which cannot be undone.
     action: Option<Action>,
+    /// The files stay as they are when this is undone or redone.
+    soft: bool,
+    /// Only took over commits that were there already.
+    forward: bool,
+}
+
+impl Position {
+    fn new(sha: &str, message: &str) -> Self {
+        let action = action(message);
+        Self {
+            sha: sha.to_owned(),
+            action,
+            soft: matches!(action, Some(Action::Commit | Action::Amend))
+                || message.starts_with(history::KEEP),
+            forward: message.contains("Fast-forward"),
+        }
+    }
+
+    fn start(sha: &str) -> Self {
+        Self {
+            sha: sha.to_owned(),
+            action: None,
+            soft: false,
+            forward: false,
+        }
+    }
 }
 
 fn action(message: &str) -> Option<Action> {
@@ -76,14 +105,21 @@ fn action(message: &str) -> Option<Action> {
     }
 }
 
+#[derive(Default)]
+struct Log {
+    branch: String,
+    done: Vec<Position>,
+    undone: Vec<Position>,
+}
+
 /// Positions the branch went through and that were not undone, oldest first, and what was undone.
-fn read(repo: &Path) -> Result<(Vec<Position>, Vec<Position>)> {
+fn read(repo: &Path) -> Result<Log> {
     let Some(branch) = git::summary(repo)?.branch else {
-        return Ok(Default::default());
+        return Ok(Log::default());
     };
     let full = format!("refs/heads/{branch}");
     if git::run(repo, &["show-ref", "--verify", "--quiet", &full]).is_err() {
-        return Ok(Default::default());
+        return Ok(Log::default());
     }
     let args = ["log", "-g", "-z", DEPTH, "--format=%H%x1f%gs", &full, "--"];
     let text = git::run_text(repo, &args)?;
@@ -91,6 +127,7 @@ fn read(repo: &Path) -> Result<(Vec<Position>, Vec<Position>)> {
     entries.reverse();
 
     let (mut done, mut undone): (Vec<Position>, Vec<Position>) = Default::default();
+    done.extend(before_log(repo, &full, entries.len())?);
     for (sha, message) in entries {
         if message.starts_with(UNDO) && done.len() > 1 {
             undone.extend(done.pop());
@@ -99,25 +136,37 @@ fn read(repo: &Path) -> Result<(Vec<Position>, Vec<Position>)> {
         } else if done.last().is_none_or(|p| p.sha != sha) {
             // A rename writes an entry without moving anything.
             undone.clear();
-            done.push(Position {
-                sha: sha.to_owned(),
-                action: action(message),
-            });
+            done.push(Position::new(sha, message));
         }
         // Marks and positions must agree; if not, someone edited the log and the list starts over.
         if done.last().is_none_or(|p| p.sha != sha) {
             undone.clear();
-            done = vec![Position {
-                sha: sha.to_owned(),
-                action: None,
-            }];
+            done = vec![Position::start(sha)];
         }
     }
-    Ok((done, undone))
+    Ok(Log { branch, done, undone })
+}
+
+/// Where the branch was before its log began, for example because logs were turned off. Git
+/// does not list this position, but the first line of the file has it.
+fn before_log(repo: &Path, full: &str, shown: usize) -> Result<Option<Position>> {
+    let file = git::git_path(repo, &format!("logs/{full}"))?;
+    let text = std::fs::read(file).unwrap_or_default();
+    let text = String::from_utf8_lossy(&text);
+    if text.lines().count() != shown {
+        return Ok(None);
+    }
+    let old = text.split(' ').next().unwrap_or_default();
+    let named = old.bytes().any(|b| b != b'0') && git::check_sha(old).is_ok();
+    let there = named && git::run(repo, &["cat-file", "-e", &format!("{old}^{{commit}}")]).is_ok();
+    Ok(there.then(|| Position::start(old)))
 }
 
 pub fn steps(repo: &Path) -> Result<Steps> {
-    let (done, undone) = read(repo)?;
+    steps_of(repo, &read(repo)?)
+}
+
+fn steps_of(repo: &Path, Log { branch, done, undone }: &Log) -> Result<Steps> {
     let subject = |sha: &str| -> Result<String> {
         Ok(git::run_text(repo, &["log", "-1", "--format=%s", sha, "--"])?
             .trim()
@@ -126,6 +175,7 @@ pub fn steps(repo: &Path) -> Result<Steps> {
     let undo = match &done[..] {
         [.., to, now] => match now.action {
             Some(action) => Some(Step {
+                branch: branch.clone(),
                 action,
                 from: now.sha.clone(),
                 to: to.sha.clone(),
@@ -137,6 +187,7 @@ pub fn steps(repo: &Path) -> Result<Steps> {
     };
     let redo = match (done.last(), undone.last()) {
         (Some(now), Some(next)) => Some(Step {
+            branch: branch.clone(),
             action: next.action.unwrap_or(Action::Other),
             from: now.sha.clone(),
             to: next.sha.clone(),
@@ -153,40 +204,41 @@ pub fn is_shared(repo: &Path, sha: &str) -> Result<bool> {
     Ok(!git::run(repo, &args)?.is_empty())
 }
 
-/// `from` is the position the user saw. Returns the message of a commit that was taken back, so
-/// it can be used again.
-pub fn undo(repo: &Path, from: &str) -> Result<Option<String>> {
-    let step = steps(repo)?
-        .undo
-        .filter(|s| s.from == from)
-        .ok_or_else(|| AppError::new(Kind::Outdated, ""))?;
-    let is_commit = matches!(step.action, Action::Commit | Action::Amend);
-    let own = is_commit || matches!(step.action, Action::CherryPick | Action::Revert);
-    if own && is_shared(repo, from)? {
+/// Takes back `step`, which has to be the latest one. Returns the message of a commit that was
+/// taken back, so it can be used again.
+pub fn undo(repo: &Path, step: &Step) -> Result<Option<String>> {
+    let log = read(repo)?;
+    let (true, Some(now)) = (steps_of(repo, &log)?.undo.as_ref() == Some(step), log.done.last()) else {
+        return Err(AppError::new(Kind::Outdated, ""));
+    };
+    if step.action != Action::Reset && !now.forward && is_shared(repo, &step.from)? {
         return Err(AppError::new(Kind::Shared, ""));
     }
     let message = match step.action {
         Action::Commit => Some(work::last_message(repo)?),
         _ => None,
     };
-    go(repo, &step, UNDO)?;
+    go(repo, step, now.soft, UNDO)?;
     Ok(message)
 }
 
-pub fn redo(repo: &Path, from: &str) -> Result<()> {
-    let step = steps(repo)?
-        .redo
-        .filter(|s| s.from == from)
-        .ok_or_else(|| AppError::new(Kind::Outdated, ""))?;
-    go(repo, &step, REDO)
+pub fn redo(repo: &Path, step: &Step) -> Result<()> {
+    let log = read(repo)?;
+    let (true, Some(next)) = (
+        steps_of(repo, &log)?.redo.as_ref() == Some(step),
+        log.undone.last(),
+    ) else {
+        return Err(AppError::new(Kind::Outdated, ""));
+    };
+    go(repo, step, next.soft, REDO)
 }
 
-fn go(repo: &Path, step: &Step, mark: &str) -> Result<()> {
+/// `soft` leaves files and index alone: what was committed is simply not committed yet.
+fn go(repo: &Path, step: &Step, soft: bool, mark: &str) -> Result<()> {
     if history::progress(repo)?.is_some() {
         return Err(AppError::new(Kind::Unfinished, ""));
     }
-    let mode = if matches!(step.action, Action::Commit | Action::Amend) {
-        // The files stay as they are: what was committed is simply not committed yet.
+    let mode = if soft {
         "--soft"
     } else {
         history::check_index(repo)?;
@@ -214,12 +266,26 @@ mod tests {
             .to_owned()
     }
 
+    fn latest(repo: &Path) -> Steps {
+        steps(repo).unwrap()
+    }
+
     fn undo_now(repo: &Path) -> Result<Option<String>> {
-        undo(repo, &head(repo))
+        undo(
+            repo,
+            &latest(repo)
+                .undo
+                .ok_or_else(|| AppError::new(Kind::Outdated, ""))?,
+        )
     }
 
     fn redo_now(repo: &Path) -> Result<()> {
-        redo(repo, &head(repo))
+        redo(
+            repo,
+            &latest(repo)
+                .redo
+                .ok_or_else(|| AppError::new(Kind::Outdated, ""))?,
+        )
     }
 
     fn repo() -> tempfile::TempDir {
@@ -333,7 +399,7 @@ mod tests {
         let dir = repo();
         let p = dir.path();
         add(p, "a", "a");
-        let seen = head(p);
+        let seen = latest(p).undo.unwrap();
         // Someone commits in a terminal in the meantime.
         add(p, "b", "b");
         assert_eq!(undo(p, &seen).unwrap_err().kind, Kind::Outdated);

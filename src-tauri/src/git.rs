@@ -197,6 +197,12 @@ fn start(repo: &Path, args: &[&str], with_input: bool, env: &Env) -> Result<Chil
         .args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
         // Otherwise a merge can write to paths that neither side has, and over local files there.
         .args(["-c", "merge.directoryRenames=false"])
+        // Undo needs these logs. Someone may have turned them off.
+        .args(["-c", "core.logAllRefUpdates=true"])
+        // Would mix its output into what is read, and start the signing program.
+        .args(["-c", "log.showSignature=false"])
+        // Keeps lines such as "#12: fix the total" in messages that Git finishes by itself.
+        .args(["-c", "commit.cleanup=scissors", "-c", "core.commentChar=#"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")

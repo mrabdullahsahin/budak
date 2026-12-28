@@ -5,6 +5,7 @@
 //! cleans up entries after about a month.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
@@ -99,6 +100,8 @@ fn commit_tree(repo: &Path, tree: &str, parent: Option<&str>, note: &str) -> Res
 }
 
 fn record(repo: &Path, before: &str, after: &str, note: &str) -> Result<String> {
+    // Git refuses an empty note, and commits can have an empty subject.
+    let note = if note.trim().is_empty() { "…" } else { note };
     let head = git::run_text(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok();
     let base = commit_tree(repo, after, head.as_deref().map(str::trim), note)?;
     let sha = commit_tree(repo, before, Some(&base), note)?;
@@ -124,7 +127,41 @@ pub fn keep(repo: &Path, paths: &[String], note: &str) -> Result<()> {
     let head = git::has_head(repo).then_some("HEAD");
     let scratch = Scratch::new(repo, head)?;
     let after = scratch.tree()?;
-    scratch.add(&work::path_list(paths)?)?;
+    // Git refuses names that are neither on disk nor in the last commit.
+    let root = git::root(repo)?;
+    let known = scratch.git(&["ls-files", "-z"], b"")?;
+    let known: HashSet<&str> = known.split('\0').collect();
+    let paths: Vec<String> = (paths.iter())
+        .filter(|p| known.contains(p.as_str()) || root.join(p).symlink_metadata().is_ok())
+        .cloned()
+        .collect();
+    if paths.is_empty() {
+        return Ok(());
+    }
+    scratch.add(&work::path_list(&paths)?)?;
+    let before = scratch.tree()?;
+    if before != after {
+        record(repo, &before, &after, note)?;
+    }
+    Ok(())
+}
+
+/// Saves what is staged but looks different on disk by now, so `keep` would miss it.
+pub fn keep_staged(repo: &Path, note: &str) -> Result<()> {
+    let known = git::run_text(repo, &["diff-files", "--name-only", "--no-renames", "-z", "--"])?;
+    let known: HashSet<&str> = known.split('\0').filter(|p| !p.is_empty()).collect();
+    let entries = git::run_text(repo, &["ls-files", "--stage", "-z"])?;
+    // Stage 0 stands for files without a conflict.
+    let picked: String = (entries.split('\0'))
+        .filter(|e| (e.split_once('\t')).is_some_and(|(info, p)| info.ends_with(" 0") && known.contains(p)))
+        .map(|e| format!("{e}\0"))
+        .collect();
+    if picked.is_empty() {
+        return Ok(());
+    }
+    let scratch = Scratch::new(repo, git::has_head(repo).then_some("HEAD"))?;
+    let after = scratch.tree()?;
+    scratch.git(&["update-index", "-z", "--index-info"], picked.as_bytes())?;
     let before = scratch.tree()?;
     if before != after {
         record(repo, &before, &after, note)?;
@@ -153,7 +190,7 @@ pub fn discard(repo: &Path, paths: &[String]) -> Result<Discarded> {
     let list = work::path_list(paths)?;
     let changes = work::changes(repo)?;
     let root = git::root(repo)?;
-    let (mut new, mut known) = (Vec::new(), Vec::new());
+    let (mut new, mut known, mut announced) = (Vec::new(), Vec::new(), Vec::new());
     for path in paths {
         let change = (changes.unstaged.iter())
             .find(|c| c.path == *path)
@@ -165,8 +202,20 @@ pub fn discard(repo: &Path, paths: &[String]) -> Result<Discarded> {
         match change.kind {
             ChangeKind::Conflicted => return Err(AppError::new(Kind::Unfinished, "")),
             ChangeKind::Untracked => new.push(path.clone()),
+            // Announced with `git add -N`: the index has only its name.
+            ChangeKind::Added => {
+                announced.push(path.clone());
+                new.push(path.clone());
+            }
             _ => known.push(path.clone()),
         }
+    }
+    // Bringing a file back would delete whatever took the place of its folder.
+    let covered: Vec<&str> = (known.iter().map(String::as_str))
+        .filter(|p| work::file_above(&root, p).is_some())
+        .collect();
+    if !covered.is_empty() {
+        return Err(AppError::new(Kind::Overwrite, covered.join("\n")));
     }
     let staged = staged_tree(repo)?;
     let scratch = Scratch::new(repo, Some(&staged))?;
@@ -184,6 +233,10 @@ pub fn discard(repo: &Path, paths: &[String]) -> Result<Discarded> {
             "--pathspec-file-nul",
         ];
         git::write(repo, &args, &work::path_list(&known)?)?;
+    }
+    if !announced.is_empty() {
+        let args = ["update-index", "--force-remove", "-z", "--stdin"];
+        git::write(repo, &args, &work::path_list(&announced)?)?;
     }
     for path in &new {
         fs::remove_file(root.join(path))?;

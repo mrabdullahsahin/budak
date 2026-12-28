@@ -81,7 +81,7 @@ pub fn own_commits(repo: &Path) -> Result<Vec<OwnCommit>> {
 
 /// Files that some commit of the range adds or changes are written on the way, even if the last one
 /// deletes them again.
-fn protect_files_of(repo: &Path, range: &[&str]) -> Result<()> {
+fn protect_files_of(repo: &Path, range: &[&str], end: Option<&str>) -> Result<()> {
     let args = [
         &[
             "log",
@@ -99,19 +99,83 @@ fn protect_files_of(repo: &Path, range: &[&str]) -> Result<()> {
     let tracked = git::run_text(repo, &["ls-files", "-z"])?;
     let tracked: HashSet<&str> = tracked.split('\0').collect();
     let names = (touched.split(['\0', '\n'])).filter(|p| !p.is_empty() && !tracked.contains(p));
-    work::protect_paths(repo, names)
+    work::protect_paths(repo, end, names)
 }
+
+/// A rebase resets all files several times, also those it has no reason to touch.
+fn protect_hidden_edits(repo: &Path) -> Result<()> {
+    let edited = work::hidden_edits(repo)?;
+    if edited.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::new(Kind::Overwrite, edited.join("\n")))
+    }
+}
+
+/// Continues after a stop. `empty` says that nothing is staged.
+pub fn go_on(repo: &Path, empty: bool) -> Result<()> {
+    let read = |name: &str| -> Result<String> {
+        let file = git::git_path(repo, &format!("rebase-merge/{name}"))?;
+        Ok(fs::read_to_string(file).unwrap_or_default())
+    };
+    fn word(line: &str) -> &str {
+        line.split(' ').next().unwrap_or_default()
+    }
+    let done = read("done")?;
+    let last = done.lines().rfind(|l| !l.is_empty()).unwrap_or_default();
+    // A new message that was refused, for example because signing failed, would be left out.
+    if let Some((_, rest)) = last.split_once("budak-rebase/message-") {
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        let file = git::git_path(repo, &format!("budak-rebase/message-{number}"))?;
+        if last.starts_with("exec git commit --amend") && file.exists() {
+            git::write(repo, REWORD, &fs::read(file)?)?;
+        }
+    } else if empty && matches!(word(last), "pick" | "p" | "") {
+        let latest = git::run_text(repo, &["log", "-g", "-1", "--format=%gs", "HEAD", "--"])?;
+        // Otherwise the user has made the commit in a terminal.
+        if !latest.starts_with("commit") {
+            // What follows may belong to this commit. Without it, the one before would be changed.
+            let todo = read("git-rebase-todo")?;
+            let next = (todo.lines().map(word)).find(|w| !matches!(*w, "" | "drop" | "d" | "#" | "noop"));
+            if !matches!(next, Some("fixup" | "f" | "squash" | "s" | "exec" | "x")) {
+                return git::write(repo, &["rebase", "--skip"], b"");
+            }
+            let again = [
+                "commit",
+                "--quiet",
+                "--no-verify",
+                "--allow-empty",
+                "--reuse-message=REBASE_HEAD",
+            ];
+            git::write(repo, &again, b"")?;
+        }
+    } else if empty && matches!(word(last), "fixup" | "f" | "squash" | "s") {
+        return git::write(repo, &["rebase", "--skip"], b"");
+    }
+    git::write(repo, &["rebase", "--continue"], b"")
+}
+
+const REWORD: &[&str] = &[
+    "commit",
+    "--amend",
+    "--quiet",
+    "--no-verify",
+    "--allow-empty",
+    "--cleanup=whitespace",
+    "--file=-",
+];
 
 /// Files that got in the way while a rebase was waiting for the user. Giving up brings the old
 /// state back, going on takes the commits that are left.
 pub fn protect_rest(repo: &Path) -> Result<()> {
+    protect_hidden_edits(repo)?;
     for folder in ["rebase-merge", "rebase-apply"] {
         let name = git::git_path(repo, &format!("{folder}/orig-head"))?;
         if let Ok(old) = fs::read_to_string(name) {
             let old = old.trim();
             git::check_sha(old)?;
             work::protect_untracked_files(repo, "HEAD", old)?;
-            return protect_files_of(repo, &[old, "--not", "HEAD"]);
+            return protect_files_of(repo, &[old, "--not", "HEAD"], Some(old));
         }
     }
     Ok(())
@@ -167,7 +231,8 @@ pub fn rewrite(repo: &Path, plan: &[Plan]) -> Result<Outcome> {
     } else {
         "HEAD".to_owned()
     };
-    protect_files_of(repo, &[&commits])?;
+    protect_files_of(repo, &[&commits], None)?;
+    protect_hidden_edits(repo)?;
 
     // Kept inside .git until the next time, because a conflict can interrupt the work for days.
     let folder = std::path::absolute(git::git_path(repo, "budak-rebase")?)?;
@@ -217,7 +282,8 @@ pub fn rewrite(repo: &Path, plan: &[Plan]) -> Result<Outcome> {
         &[
             "--interactive",
             "--no-autosquash",
-            "--empty=drop",
+            // A commit that vanished would leave its new message to the one before it.
+            "--empty=keep",
             "--quiet",
             &base,
         ],
@@ -265,7 +331,8 @@ pub fn onto_ref(repo: &Path, target: &str) -> Result<Outcome> {
         return Err(AppError::new(Kind::Shared, ""));
     }
     work::protect_local_files(repo, "HEAD", target)?;
-    protect_files_of(repo, &[&range])?;
+    protect_files_of(repo, &[&range], None)?;
+    protect_hidden_edits(repo)?;
     let args = [
         &OPTIONS[..],
         &["--no-autosquash", "--empty=drop", "--quiet", target],
@@ -339,7 +406,7 @@ mod tests {
         // One step back brings all of it back.
         let s = undo::steps(p).unwrap().undo.unwrap();
         assert_eq!(s.action, undo::Action::Rebase);
-        undo::undo(p, &s.from).unwrap();
+        undo::undo(p, &s).unwrap();
         assert_eq!(subjects(p), ["first", "a", "b", "c", "d"]);
         assert_eq!(text(p, "b"), "b");
     }

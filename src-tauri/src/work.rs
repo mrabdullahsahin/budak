@@ -15,7 +15,7 @@ use crate::{
     error::{AppError, Kind, Result},
     git::{self, Diff, MAX_DIFF_BYTES},
     history::{self, Outcome},
-    rebase,
+    rebase, undo,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -44,6 +44,8 @@ pub struct Changes {
     pub unstaged: Vec<Change>,
     /// Text Git prepared for an unfinished merge.
     pub prepared_message: Option<String>,
+    /// The last commit is on a server, on whichever branch, so it must not be changed.
+    pub last_shared: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -62,6 +64,7 @@ pub fn changes(repo: &Path) -> Result<Changes> {
         let lines: Vec<&str> = m.lines().filter(|l| !l.starts_with('#')).collect();
         lines.join("\n").trim().to_owned()
     });
+    changes.last_shared = git::has_head(repo) && undo::is_shared(repo, "HEAD")?;
     Ok(changes)
 }
 
@@ -362,9 +365,8 @@ pub fn commit(repo: &Path, message: &str, amend: bool) -> Result<()> {
         return Err(AppError::new(Kind::Invalid, "empty message"));
     }
     if amend {
-        let s = git::summary(repo)?;
         // Without a forced push, changing a commit that others have would only cause conflicts.
-        if s.upstream.is_some() && s.ahead == 0 {
+        if git::has_head(repo) && undo::is_shared(repo, "HEAD")? {
             return Err(AppError::new(Kind::AlreadyPushed, ""));
         }
     }
@@ -415,59 +417,143 @@ pub fn pull(repo: &Path, mode: PullMode) -> Result<Outcome> {
 /// Git treats ignored files as disposable: merging a commit that adds `.env` silently replaces
 /// yours. This refuses when something new between `from` and `to` already exists on disk.
 pub fn protect_local_files(repo: &Path, from: &str, to: &str) -> Result<()> {
-    let args = [
-        "diff",
-        "--name-only",
-        "--no-renames",
-        "--diff-filter=A",
-        "-z",
-        from,
-        to,
-        "--",
-    ];
-    let new = git::run_text(repo, &args)?;
-    protect_paths(repo, new.split('\0').filter(|p| !p.is_empty()))
+    protect_hidden_edits(repo, from, to)?;
+    protect_new_files(repo, from, to)
+}
+
+fn protect_new_files(repo: &Path, from: &str, to: &str) -> Result<()> {
+    let new = names_between(repo, "--diff-filter=A", from, to)?;
+    protect_paths(repo, Some(to), new.split('\0').filter(|p| !p.is_empty()))
+}
+
+/// The same for a merge into HEAD, which keeps what `to` never had.
+pub fn protect_from_merge(repo: &Path, to: &str) -> Result<()> {
+    let base = git::run_text(repo, &["merge-base", "HEAD", to]).unwrap_or_default();
+    let base = base.lines().next().unwrap_or("HEAD");
+    protect_hidden_edits(repo, base, to)?;
+    protect_new_files(repo, "HEAD", to)
 }
 
 /// Like `protect_local_files`, for changes that are merged into files Git already manages. A file
 /// that only changes counts too: where the branch does not have it, Git writes all of it.
 pub fn protect_untracked_files(repo: &Path, from: &str, to: &str) -> Result<()> {
-    let args = [
-        "diff",
-        "--name-only",
-        "--no-renames",
-        "--diff-filter=AMT",
-        "-z",
-        from,
-        to,
-        "--",
-    ];
-    let touched = git::run_text(repo, &args)?;
+    protect_hidden_edits(repo, from, to)?;
+    let touched = names_between(repo, "--diff-filter=AMT", from, to)?;
     let tracked = git::run_text(repo, &["ls-files", "-z"])?;
     let tracked: HashSet<&str> = tracked.split('\0').collect();
     protect_paths(
         repo,
+        Some(to),
         touched
             .split('\0')
             .filter(|p| !p.is_empty() && !tracked.contains(p)),
     )
 }
 
-/// Refuses if one of `paths`, which Git is about to create, is on disk already.
-pub fn protect_paths<'a>(repo: &Path, paths: impl Iterator<Item = &'a str>) -> Result<()> {
+fn names_between(repo: &Path, filter: &str, from: &str, to: &str) -> Result<String> {
+    git::run_text(
+        repo,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            filter,
+            "-z",
+            from,
+            to,
+            "--",
+        ],
+    )
+}
+
+/// Edited files that Git was told to take for unchanged (`--assume-unchanged`). It neither
+/// reports them nor hesitates to replace them.
+pub fn hidden_edits(repo: &Path) -> Result<Vec<String>> {
+    let text = git::run_text(repo, &["ls-files", "-v", "-z"])?;
+    // "h path"; a small letter stands for the mark.
+    let marked = (text
+        .split('\0')
+        .filter(|r| r.starts_with(|c: char| c.is_ascii_lowercase())))
+    .filter_map(|r| r.get(2..));
     let root = git::root(repo)?;
-    let mut taken: Vec<&str> = paths
-        .filter(|p| {
-            // A file where a folder has to go is in the way too.
-            let path = root.join(p);
-            let file_above = path
-                .ancestors()
-                .skip(1)
-                .take_while(|a| *a != root)
-                .any(|a| a.symlink_metadata().is_ok_and(|m| !m.is_dir()));
-            file_above || path.symlink_metadata().is_ok()
-        })
+    let mut edited = Vec::new();
+    for path in marked {
+        let entry = git::run_text(repo, &["--literal-pathspecs", "ls-files", "-s", "-z", "--", path])?;
+        let file = root.join(path);
+        let same = file.symlink_metadata().is_ok_and(|m| m.is_file())
+            && git::run_text(&root, &["hash-object", "--", path])
+                .is_ok_and(|id| entry.split(' ').nth(1) == Some(id.trim()));
+        if !same && file.symlink_metadata().is_ok() {
+            edited.push(path.to_owned());
+        }
+    }
+    Ok(edited)
+}
+
+fn protect_hidden_edits(repo: &Path, from: &str, to: &str) -> Result<()> {
+    let edited = hidden_edits(repo)?;
+    if edited.is_empty() {
+        return Ok(());
+    }
+    let touched = names_between(repo, "--diff-filter=AMTD", from, to)?;
+    let touched: HashSet<&str> = touched.split('\0').collect();
+    let lost: Vec<&str> = (edited.iter().map(String::as_str))
+        .filter(|p| touched.contains(p))
         .collect();
+    if lost.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::new(Kind::Overwrite, lost.join("\n")))
+    }
+}
+
+/// A file or link where a folder of `path` has to be.
+pub fn file_above(root: &Path, path: &str) -> Option<String> {
+    let folders = path.match_indices('/').map(|(at, _)| &path[..at]);
+    (folders.into_iter())
+        .find(|f| root.join(f).symlink_metadata().is_ok_and(|m| !m.is_dir()))
+        .map(str::to_owned)
+}
+
+/// Refuses if one of `paths`, which Git is about to create, is on disk already. What Git manages
+/// itself does not count: it checks that for unsaved changes. Nor does a file that already looks
+/// like the one in `to`.
+pub fn protect_paths<'a>(repo: &Path, to: Option<&str>, paths: impl Iterator<Item = &'a str>) -> Result<()> {
+    let root = git::root(repo)?;
+    let mut tracked: Option<HashSet<String>> = None;
+    let mut is_tracked = |test: &dyn Fn(&HashSet<String>) -> bool| -> Result<bool> {
+        if tracked.is_none() {
+            let text = git::run_text(repo, &["ls-files", "-z"])?;
+            tracked = Some(text.split('\0').map(str::to_owned).collect());
+        }
+        Ok(tracked.as_ref().is_some_and(test))
+    };
+    let mut taken = Vec::new();
+    for path in paths {
+        if let Some(file) = file_above(&root, path) {
+            if !is_tracked(&|t| t.contains(&file))? {
+                taken.push(path);
+            }
+            continue;
+        }
+        let Ok(there) = root.join(path).symlink_metadata() else {
+            continue;
+        };
+        let managed = if there.is_dir() {
+            // Lists ignored files as well.
+            let folder = format!("{path}/");
+            let args = ["--literal-pathspecs", "ls-files", "--others", "-z", "--", &folder];
+            git::run(repo, &args)?.is_empty() && is_tracked(&|t| t.iter().any(|p| p.starts_with(&folder)))?
+        } else {
+            // On most Macs and on Windows, "Readme" is found where only "README" exists.
+            !is_exact(&root.join(path))
+                && is_tracked(&|t| t.iter().any(|p| p.to_lowercase() == path.to_lowercase()))?
+        };
+        let same = to.is_some_and(|to| there.is_file() && is_same(repo, &root, to, path));
+        if !managed && !same {
+            taken.push(path);
+        }
+    }
     taken.sort_unstable();
     taken.dedup();
     if taken.is_empty() {
@@ -475,6 +561,22 @@ pub fn protect_paths<'a>(repo: &Path, paths: impl Iterator<Item = &'a str>) -> R
     } else {
         Err(AppError::new(Kind::Overwrite, taken.join("\n")))
     }
+}
+
+fn is_same(repo: &Path, root: &Path, to: &str, path: &str) -> bool {
+    let theirs = git::run_text(
+        repo,
+        &["rev-parse", "--verify", "--quiet", &format!("{to}:{path}")],
+    );
+    let ours = git::run_text(root, &["hash-object", "--", path]);
+    matches!((ours, theirs), (Ok(a), Ok(b)) if a == b)
+}
+
+/// The name on disk has the same capital letters.
+fn is_exact(file: &Path) -> bool {
+    let entries = file.parent().and_then(|folder| folder.read_dir().ok());
+    entries
+        .is_none_or(|mut e| e.any(|e| e.is_ok_and(|e| Some(e.file_name().as_os_str()) == file.file_name())))
 }
 
 fn config(repo: &Path, key: &str) -> Option<String> {

@@ -10,6 +10,8 @@ mod error;
 mod file;
 mod forge;
 mod git;
+#[cfg(test)]
+mod hard_cases;
 mod history;
 mod rebase;
 mod remote;
