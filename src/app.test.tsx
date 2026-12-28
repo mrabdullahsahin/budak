@@ -828,6 +828,14 @@ test("edits commits: order, message, joining and dropping", async () => {
   expect(tip()).toContain("docs: minimum");
 });
 
+test("says why there is nothing to edit", async () => {
+  await open();
+  alter((name, answer) => (name === "own_commits" ? [] : answer));
+  await click("History", "[role=tab]");
+  await click("Edit commits");
+  expect(shown(".rebase .pad")[0]).toContain("There is nothing to edit");
+});
+
 test("what was arranged survives a refresh", async () => {
   await open();
   await commitTwice();

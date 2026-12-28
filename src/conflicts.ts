@@ -34,6 +34,9 @@ export function parseConflicts(text: string): Segment[] | null {
       if (open.part !== "theirs") return null;
       segments.push({ kind: "conflict", ours: open.ours, theirs: open.theirs, base: open.base });
       open = null;
+    } else if (open.part === "theirs" && (MIDDLE.test(line) || BASE.test(line))) {
+      // A line of the text itself looks like a marker, so nobody can tell where a side ends.
+      return null;
     } else if (open.part === "base") open.base += line;
     else open[open.part] += line;
   }
@@ -45,8 +48,13 @@ export function parseConflicts(text: string): Segment[] | null {
 /** `choices` has one text for each conflict, in order. */
 export function joinSegments(segments: Segment[], choices: string[]): string {
   let n = 0;
-  return segments.map((s) => (s.kind === "same" ? s.text : choices[n++]!)).join("");
+  const parts = segments.map((s) => (s.kind === "same" ? s.text : choices[n++]!));
+  // Someone who removes the last line break does not want to join two lines.
+  return parts.reduceRight((after, p) => (p && after && !p.endsWith("\n") ? p + lineBreak(after) : p) + after, "");
 }
+
+/** What ends the lines of a text. Text fields only know "\n". */
+export const lineBreak = (text: string) => (/\r\n/.test(text) ? "\r\n" : "\n");
 
 /** Both versions, each on its own lines even if the file ends without a line break. */
 export function both(first: string, second: string): string {

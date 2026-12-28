@@ -341,7 +341,7 @@ function CommitDetail({ path, commit, link, branch, busy, onRun, onBranch, onClo
   const isHead = commit.refs.some((r) => r.head);
   const moveHere = (keep: boolean) => {
     setMoving(false);
-    onRun(() => api.reset(path, commit.sha, keep));
+    onRun(() => api.reset(path, branch!, commit.sha, keep));
   };
   return (
     <section className="detail">
@@ -354,11 +354,11 @@ function CommitDetail({ path, commit, link, branch, busy, onRun, onBranch, onClo
         {branch && (
           <Menu label={t("more")}>
             {!isHead && (
-              <button disabled={busy} onClick={() => onRun(() => api.cherryPick(path, commit.sha))}>
+              <button disabled={busy} onClick={() => onRun(() => api.cherryPick(path, branch, commit.sha))}>
                 {t("cherryPickHere", { branch })}
               </button>
             )}
-            <button disabled={busy} onClick={() => onRun(() => api.revert(path, commit.sha))}>
+            <button disabled={busy} onClick={() => onRun(() => api.revert(path, branch, commit.sha))}>
               {t("revertCommit")}
             </button>
             {!isHead && (

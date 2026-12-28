@@ -226,7 +226,7 @@ function moving(r: DemoRepo, action: UndoStep["action"], change: () => void) {
   const from = headOf(r).sha;
   change();
   if (headOf(r).sha === from) return "nothing";
-  const step = { action, from: headOf(r).sha, to: from, subject: headOf(r).subject };
+  const step = { branch: r.branch, action, from: headOf(r).sha, to: from, subject: headOf(r).subject };
   past.get(r.name)!.done.push({ step, before, after: freeze(r) });
   past.get(r.name)!.undone = [];
   return "done";
@@ -337,10 +337,12 @@ const commands: Record<string, (args: Args) => unknown> = {
       .filter((f) => f.lines.some((l) => changed(l) && l.staged === staged))
       .map((f) => ({ path: f.path, oldPath: null, kind: !f.isNew ? "modified" : staged ? "added" : "untracked" }));
     const open = unfinished.get(repo(a.path).name);
-    if (!open) return { staged: list(true), unstaged: list(false), preparedMessage: null };
+    const r = repo(a.path);
+    const lastShared = r.ahead === 0 && upstreams.get(r.name)!.has(r.branch);
+    if (!open) return { staged: list(true), unstaged: list(false), preparedMessage: null, lastShared };
     const files = [...open.files].map(([path, text]): Change => ({ path, oldPath: null, kind: text === CONFLICT ? "conflicted" : "modified" }));
     return {
-      staged: files.filter((f) => f.kind !== "conflicted"), unstaged: files.filter((f) => f.kind === "conflicted"), preparedMessage: "Merge",
+      staged: files.filter((f) => f.kind !== "conflicted"), unstaged: files.filter((f) => f.kind === "conflicted"), preparedMessage: "Merge", lastShared,
     };
   },
   change_diff: (a) => {

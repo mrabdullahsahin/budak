@@ -40,7 +40,8 @@ export type Problem = "nothingLeft" | "nothingBelow" | "emptyMessage";
 export function problem(rows: Row[]): Problem | null {
   if (!rows.some((r) => r.what === "keep")) return "nothingLeft";
   if (rows.some((r, i) => r.what === "combine" && target(rows, i) === null)) return "nothingBelow";
-  if (rows.some((r, i) => r.what === "keep" && !messageOf(rows, i).trim())) return "emptyMessage";
+  // One that never had a message may stay that way.
+  if (rows.some((r) => r.what === "keep" && r.message !== null && !r.message.trim())) return "emptyMessage";
   return null;
 }
 

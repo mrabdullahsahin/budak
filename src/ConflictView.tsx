@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type AppError, asError, type Conflict, type Progress, type Solution } from "./api";
-import { both, joinSegments, parseConflicts } from "./conflicts";
+import { both, joinSegments, lineBreak, parseConflicts } from "./conflicts";
 import { useText } from "./i18n";
 import { ErrorNote } from "./ui";
 
@@ -119,7 +119,7 @@ export function ConflictView({ path, file, progress, round, busy, onSolve }: Pro
                         rows={Math.min(14, choice.split("\n").length + 1)}
                         spellCheck={false}
                         value={choice}
-                        onChange={(e) => choose(at, e.target.value)}
+                        onChange={(e) => choose(at, e.target.value.replace(/\r?\n/g, lineBreak(conflict.text!)))}
                       />
                     </label>
                   )}

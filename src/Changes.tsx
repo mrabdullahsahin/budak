@@ -176,7 +176,7 @@ export function Changes({ path, version, summary, progress, draftRound, onChange
             </button>
           </Note>
         )}
-        {thrown && (
+        {thrown && !progress && (
           <Note text={t("wasDiscarded", { note: thrown.note })}>
             <button disabled={busy} onClick={() => void putBack(thrown.sha)}>
               {t("undo")}
@@ -342,7 +342,7 @@ function CommitBox({ path, lists, summary, busy, onCommit }: CommitProps) {
   const filled = useRef("");
   const count = lists.staged.length;
   const conflicted = lists.unstaged.some((c) => c.kind === "conflicted");
-  const pushed = summary.upstream !== null && summary.ahead === 0;
+  const pushed = lists.lastShared;
   const canAmend = summary.lastCommitAt !== null && !pushed && lists.preparedMessage === null;
   const amending = amend && canAmend;
   const ready = !busy && !conflicted && message.trim() !== "" && (count > 0 || amending || lists.preparedMessage !== null);

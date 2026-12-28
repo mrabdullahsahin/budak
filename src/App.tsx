@@ -379,7 +379,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
   };
 
   const undo = async () => {
-    const message = await api.undo(repo.path, steps.undo!.from);
+    const message = await api.undo(repo.path, steps.undo!);
     if (message === null) return;
     offerDraft(repo.path, message);
     setDraftRound((n) => n + 1);
@@ -419,7 +419,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
             key={kind}
             className="plain-icon"
             disabled={working || !steps[kind] || progress !== null}
-            onClick={() => void sync(kind === "undo" ? undo : () => api.redo(repo.path, steps.redo!.from))}
+            onClick={() => void sync(kind === "undo" ? undo : () => api.redo(repo.path, steps.redo!))}
             aria-label={stepName(kind)}
             title={stepName(kind)}
           >

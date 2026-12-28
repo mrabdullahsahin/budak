@@ -60,6 +60,16 @@ test("any file comes back unchanged when its own sides are put back", () => {
   }
 });
 
+test("a side with a line like a marker is not split in the wrong place", () => {
+  expect(parseConflicts("<<<<<<< HEAD\nBaşlık\n=======\nmetin\n=======\nonların\n>>>>>>> dal\n")).toBeNull();
+});
+
+test("a result without a last line break does not join two lines", () => {
+  expect(joinSegments(parseConflicts(text)!, ["yeni"])).toBe("a\nyeni\nb\n");
+  expect(joinSegments(parseConflicts(text.replace(/\n/g, "\r\n"))!, ["yeni"])).toBe("a\r\nyeni\r\nb\r\n");
+  expect(joinSegments(parseConflicts("<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> dal\n")!, ["son"])).toBe("son");
+});
+
 test("both sides stay on lines of their own", () => {
   expect(both("a", "b\n")).toBe("a\nb\n");
   expect(both("a\n", "b\n")).toBe("a\nb\n");

@@ -47,6 +47,7 @@ test("says what cannot work", () => {
   expect(problem(rows({ a: { what: "drop" }, b: { what: "combine" } }))).toBe("nothingBelow");
   expect(problem(commits.map((commit) => ({ commit, what: "drop", message: null })))).toBe("nothingLeft");
   expect(problem(rows({ a: { message: "  " } }))).toBe("emptyMessage");
+  expect(problem(toRows([{ ...commits[0]!, message: "" }]))).toBeNull();
 });
 
 test("moving stops at both ends", () => {

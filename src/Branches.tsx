@@ -121,8 +121,8 @@ export function Branches({ path, start, onChanged, onRun, onClose }: Props) {
         onStartRename={() => setRenaming(b.name)}
         onDelete={() => void remove(b.name, false)}
         current={current}
-        onMerge={() => run(() => api.mergeBranch(path, b.name, b.remote))}
-        onRebase={() => run(() => api.rebaseOnto(path, b.name, b.remote))}
+        onMerge={() => run(() => api.mergeBranch(path, current!, b.name, b.remote))}
+        onRebase={() => run(() => api.rebaseOnto(path, current!, b.name, b.remote))}
       />
     ));
 

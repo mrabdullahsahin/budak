@@ -25,7 +25,7 @@ export function Rebase({ path, version, busy, onApply, onClose }: Props) {
   const list = useRef<HTMLUListElement>(null);
   /** Moving a row in the page takes the focus away from it. */
   const moved = useRef<string | null>(null);
-  const shown = useRef("");
+  const shown = useRef<string | null>(null);
 
   useEffect(() => {
     let current = true;

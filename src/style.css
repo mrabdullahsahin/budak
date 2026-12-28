@@ -122,7 +122,7 @@ option { color: var(--text); background: var(--bg); }
 .repo-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px 16px; }
 .repo-head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }
 .repo-head button strong { font-variant-numeric: tabular-nums; }
-.repo-head p { flex: 1; min-width: 0; display: flex; gap: 14px; color: var(--quiet); white-space: nowrap; }
+.repo-head p { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; color: var(--quiet); white-space: nowrap; }
 .repo-head .branch { min-width: 0; justify-content: flex-start; margin-left: -6px; padding: 2px 22px 2px 6px; border-color: transparent; background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="%23849089" stroke-width="1.500"/></svg>') no-repeat right 7px center / 9px; }
 .repo-head .branch:hover:enabled { background-color: var(--hover); color: var(--text); }
 .repo-head .branch span { overflow: hidden; text-overflow: ellipsis; }

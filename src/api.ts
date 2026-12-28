@@ -102,7 +102,9 @@ export interface Discarded {
 export type Outcome = "done" | "nothing" | "conflicts";
 export type PullMode = "ask" | "merge" | "rebase";
 
+/** Sent back as it is, so that nothing else is undone if the branch has moved since. */
 export interface UndoStep {
+  branch: string;
   action: "commit" | "amend" | "merge" | "cherryPick" | "revert" | "reset" | "rebase" | "other";
   from: string;
   to: string;
@@ -182,6 +184,8 @@ export interface Changes {
   unstaged: Change[];
   /** Text Git prepared for an unfinished merge. */
   preparedMessage: string | null;
+  /** The last commit is on a server, so it must not be changed. */
+  lastShared: boolean;
 }
 
 export interface ChangeDiff {
@@ -403,19 +407,20 @@ export const api = {
   putBack: (path: string, sha: string) => invoke<void>("put_back", { path, sha }),
   forgetDiscarded: (path: string, sha: string) => invoke<void>("forget_discarded", { path, sha }),
   undoSteps: (path: string) => invoke<Steps>("undo_steps", { path }),
-  /** `from` is where the branch was seen. Resolves to the message of a commit that was taken back. */
-  undo: (path: string, from: string) => invoke<string | null>("undo", { path, from }),
-  redo: (path: string, from: string) => invoke<void>("redo", { path, from }),
+  /** Resolves to the message of a commit that was taken back. */
+  undo: (path: string, step: UndoStep) => invoke<string | null>("undo", { path, step }),
+  redo: (path: string, step: UndoStep) => invoke<void>("redo", { path, step }),
   progress: (path: string) => invoke<Progress | null>("progress", { path }),
-  mergeBranch: (path: string, name: string, remote: boolean) =>
-    invoke<Outcome>("merge_branch", { path, name, remote }),
+  // `branch` is the current one, as the user saw it. If it is another one by now, nothing happens.
+  mergeBranch: (path: string, branch: string, name: string, remote: boolean) =>
+    invoke<Outcome>("merge_branch", { path, branch, name, remote }),
   /** Puts the commits of the current branch on top of another one. */
-  rebaseOnto: (path: string, name: string, remote: boolean) =>
-    invoke<Outcome>("rebase_onto", { path, name, remote }),
-  cherryPick: (path: string, sha: string) => invoke<Outcome>("cherry_pick", { path, sha }),
-  revert: (path: string, sha: string) => invoke<Outcome>("revert", { path, sha }),
+  rebaseOnto: (path: string, branch: string, name: string, remote: boolean) =>
+    invoke<Outcome>("rebase_onto", { path, branch, name, remote }),
+  cherryPick: (path: string, branch: string, sha: string) => invoke<Outcome>("cherry_pick", { path, branch, sha }),
+  revert: (path: string, branch: string, sha: string) => invoke<Outcome>("revert", { path, branch, sha }),
   /** Moves the current branch. `keep` leaves the changes in between staged. */
-  reset: (path: string, sha: string, keep: boolean) => invoke<void>("reset", { path, sha, keep }),
+  reset: (path: string, branch: string, sha: string, keep: boolean) => invoke<void>("reset", { path, branch, sha, keep }),
   abort: (path: string) => invoke<void>("abort", { path }),
   resume: (path: string) => invoke<Outcome>("resume", { path }),
   readConflict: (path: string, file: string) => invoke<Conflict>("read_conflict", { path, file }),
