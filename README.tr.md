@@ -1,0 +1,54 @@
+# Budak
+
+[English](README.md)
+
+Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması: commit graph, issue'lar ve pull request'ler tek yerde. **GitHub**, **GitHub Enterprise**, **GitLab.com** ve **kendi sunucundaki GitLab** ile, Windows, macOS ve Linux'ta çalışır.
+
+*Budak*, ağaçta dalın çıktığı yerdir.
+
+![Budak'ta bir reponun commit graph'ı](docs/screenshot.png)
+
+> **Erken sürüm.** Budak yerel repolarını okur, ama henüz commit, merge veya push yapmaz. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
+
+## Şu an neler yapıyor?
+
+- Seçtiğin klasörlerdeki bütün repoları bulur; dalı, son commit'i, commit'lenmemiş değişiklikleri ve uzak daldan kaç commit ileride veya geride olduğunu gösterir
+- Bütün dalların ve tag'lerin commit graph'ını çizer, her commit'in dosyalarını ve farkını gösterir
+- Issue'ları listeler, açar, kapatır, yeniden açar ve yorum ekler
+- Pull request ve merge request'leri listeler
+- Var olan Git kimlik bilgilerinle fetch yapar
+- Türkçe ve İngilizce arayüz, açık ve koyu tema
+
+## Kurulum
+
+Sistemine uygun dosyayı [Releases](https://github.com/mrabdullahsahin/budak/releases) sayfasından indir. Bilgisayarında [Git](https://git-scm.com/downloads) kurulu olmalı.
+
+| Sistem | Dosya |
+| --- | --- |
+| Windows 10 ve 11 | `.exe` |
+| macOS 11 ve sonrası (Intel ve Apple silicon) | `.dmg` |
+| Linux | `.AppImage`, `.deb` veya `.rpm` |
+
+Paketler henüz ücretli bir sertifikayla imzalı değil, bu yüzden sistem ilk açılışta uyarır:
+
+- **Windows:** *Ek bilgi*, sonra *Yine de çalıştır*.
+- **macOS:** Bir kez açmayı dene, sonra *Sistem Ayarları → Gizlilik ve Güvenlik* bölümünde *Yine de Aç* seçeneğine bas.
+
+## Hesap bağlama
+
+Commit graph hesap olmadan da çalışır. Issue ve istekler için *Ayarlar*'dan token ekle:
+
+| Servis | Token |
+| --- | --- |
+| GitHub | *Issues: read and write* ve *Pull requests: read* izinli fine-grained token |
+| GitLab | `api` yetkili personal access token |
+
+Şirket sunucusu için sunucu adresini kendi adresinle değiştir, örneğin `https://gitlab.example.com`. Sisteminin güvendiği sertifikalar, şirket içi olanlar dahil, kabul edilir.
+
+Token'lar dosyada değil, sistemin parola kasasında durur (Keychain, Credential Manager veya Secret Service) ve yalnızca ait oldukları sunucuya gönderilir. Budak'ın kendi sunucusu yoktur, veri toplamaz.
+
+## Kaynaktan derleme, katkı ve lisans
+
+Derleme adımları [README.md](README.md#build-from-source), katkı kuralları [CONTRIBUTING.md](CONTRIBUTING.md) dosyasında.
+
+Lisans: [PolyForm Shield 1.0.0](LICENSE.md). Özetle: Budak'ı iş dahil her yerde kullan, değiştir, paylaş; ama onu ya da ondan türettiğin bir ürünü Budak'a rakip olarak sunma. Bağlayıcı olan bu özet değil, lisans metnidir. Ad ve logo için [TRADEMARKS.md](TRADEMARKS.md) geçerlidir.

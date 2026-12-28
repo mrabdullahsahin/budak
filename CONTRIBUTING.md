@@ -38,7 +38,7 @@ cargo test
 
 ## Releasing
 
-1. On `develop`, set the version in `package.json` and `src-tauri/Cargo.toml`, and update `CHANGELOG.md`.
+1. On `develop`, set the version in `package.json` and `src-tauri/Cargo.toml`, and update `CHANGELOG.md`. If dependencies changed, run `npm run notices`.
 2. Merge `develop` into `main`.
 3. Tag and push: `git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0`.
 4. The *Release* workflow builds the installers into a draft release. Try them, then publish the draft on GitHub.

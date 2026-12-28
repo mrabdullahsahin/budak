@@ -1,5 +1,7 @@
 # Budak
 
+[Türkçe](README.tr.md)
+
 A free, source-available desktop client for all your repositories: commit graph, issues and pull requests in one place. Works with **GitHub**, **GitHub Enterprise**, **GitLab.com** and **GitLab on your own server**, on Windows, macOS and Linux.
 
 *Budak* is Turkish for the point on a tree where a branch begins.
@@ -62,3 +64,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the code layout, tests and branches.
 [PolyForm Shield 1.0.0](LICENSE.md). In short: use Budak anywhere, including at work, and change and share it freely, but do not offer it, or a product built from it, in competition with Budak. The license text is what counts, not this summary.
 
 This is not an open source license as defined by the OSI, because it limits competing products.
+
+The name and logo are covered by [TRADEMARKS.md](TRADEMARKS.md). Licenses of the included libraries are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
