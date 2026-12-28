@@ -48,7 +48,7 @@ cargo test
 1. On `develop`, run `make version V=0.2.0` and update `CHANGELOG.md` and the changelog page in `site/pages/en` and `site/pages/tr`. If dependencies changed, run `make notices`.
 2. Merge `develop` into `main`.
 3. Push `main`, wait for CI to pass, then run `make release` on it. This tags the version and pushes the tag.
-4. The *Release* workflow builds the installers into a draft release. Try them, then publish the draft on GitHub.
+4. The *Release* workflow builds the installers into a draft release. Try them, then publish the draft on GitHub. The website then offers the new files by itself.
 
 ## License of contributions
 

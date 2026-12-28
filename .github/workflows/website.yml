@@ -30,8 +30,17 @@ jobs:
       - run: npm ci
       - uses: actions/configure-pages@v6
         id: pages
+      - name: Read the latest published version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Fails quietly before the first version is published; the site then says so.
+          release=$(gh release view --json tagName,assets --jq '{tag: .tagName, files: [.assets[] | {name, size}]}' || true)
+          echo "json=$release" >> "$GITHUB_OUTPUT"
       - run: npm run site
         env:
+          RELEASE: ${{ steps.release.outputs.json }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v5
         with:

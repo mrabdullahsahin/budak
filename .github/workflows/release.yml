@@ -36,12 +36,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The website links to these names, so they carry no version. See site/build.mjs.
           - os: windows-latest
+            name: Budak-Windows
             args: ""
           - os: macos-latest
+            name: Budak-macOS
             args: --target universal-apple-darwin
           # The oldest available Ubuntu, so the packages also run on older systems.
           - os: ubuntu-22.04
+            name: Budak-Linux
             args: ""
     runs-on: ${{ matrix.os }}
     steps:
@@ -69,4 +73,24 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.id }}
           uploadUpdaterJson: false
+          releaseAssetNamePattern: "${{ matrix.name }}[ext]"
           args: ${{ matrix.args }}
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check that every file the website links to is there
+        run: |
+          mkdir files
+          gh release download "$GITHUB_REF_NAME" --dir files --pattern "Budak-*"
+          cd files
+          for file in Budak-Windows.exe Budak-macOS.dmg Budak-Linux.AppImage Budak-Linux.deb Budak-Linux.rpm; do
+            [ -s "$file" ] || { echo "::error::$file is missing from the release"; exit 1; }
+          done
+          sha256sum Budak-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
