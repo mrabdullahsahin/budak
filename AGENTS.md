@@ -7,6 +7,7 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - Tokens stay in `secrets.rs`. Never return them to the interface, log them, or write them to a file.
 - Every `git` call goes through `run` in `git.rs`, which disables prompts and `core.fsmonitor`. Validate commit ids with `check_sha`, and put `--` before paths, so values cannot be read as options.
 - Diffs use `--no-ext-diff --no-textconv`: viewing a repository must not start programs named in its config.
+- `open_url` accepts only http and https. Addresses come from servers, so keep that check.
 - Text from issues, commits and comments is untrusted. Render it as text, never as raw HTML.
 - Work for both GitHub and GitLab, including GitLab under a sub-path and nested groups. A new forge function needs both versions and a test in `forge/mod.rs`.
 - Anything that changes a repository needs a test on a temporary repository, and must not lose uncommitted work.
@@ -16,5 +17,6 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - Every text shown to the user goes in `src/i18n.ts`, in English and Turkish. The compiler reports a missing translation.
 - Buttons inside a form that do not submit it need `type="button"`.
 - Code, comments and commit messages are in English. Commits follow Conventional Commits, without AI attribution or session lines.
+- Every dependency makes the build slower. Prefer a few lines of code, turn off default features, and compare `cargo tree` before and after.
 - After changing shipped dependencies, run `npm run notices` and commit the result.
 - Work on `develop` or a branch from it, not on `main`. Do not push or tag unless asked.

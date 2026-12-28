@@ -1,12 +1,12 @@
 # Budak
 
-[English](README.md)
+[Web sitesi](https://mrabdullahsahin.github.io/budak/tr/) · [Diğer istemcilerle karşılaştırma](https://mrabdullahsahin.github.io/budak/tr/karsilastirma/) · [English](README.md)
 
 Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması: commit graph, issue'lar ve pull request'ler tek yerde. **GitHub**, **GitHub Enterprise**, **GitLab.com** ve **kendi sunucundaki GitLab** ile, Windows, macOS ve Linux'ta çalışır.
 
 *Budak*, ağaçta dalın çıktığı yerdir.
 
-![Budak'ta bir reponun commit graph'ı](docs/screenshot.png)
+![Budak'ta bir reponun commit graph'ı](docs/screenshot.tr.png)
 
 > **Erken sürüm.** Budak yerel repolarını okur, ama henüz commit, merge veya push yapmaz. Sıradakiler [yol haritasında](ROADMAP.md) (İngilizce).
 

@@ -23,6 +23,7 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |
 | `src-tauri/src/commands.rs` | What the interface may call |
+| `site/` | Website, in English and Turkish |
 
 Two rules keep users safe: tokens never reach the interface or a file, and values passed to `git` must not be readable as options.
 
