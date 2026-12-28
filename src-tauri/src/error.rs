@@ -23,7 +23,14 @@ pub enum Kind {
     Rejected,
     Diverged,
     Uncommitted,
-    Conflict,
+    /// Changes that are not staged would be left out.
+    NotStaged,
+    /// Others may have these commits already.
+    Shared,
+    /// A merge would be flattened.
+    HasMerges,
+    /// Files changed since, so what was kept aside cannot be put back.
+    NoLongerFits,
     /// Files that exist only here are in the way.
     Overwrite,
     /// A merge, rebase or conflict has to be finished first.

@@ -1,17 +1,23 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aside;
 mod branches;
 mod commands;
 mod config;
+mod conflict;
 mod error;
+mod file;
 mod forge;
 mod git;
+mod history;
+mod rebase;
 mod remote;
 #[cfg(test)]
 mod safety;
 mod secrets;
 mod stash;
+mod undo;
 mod update;
 mod work;
 
@@ -41,6 +47,28 @@ fn main() {
             commands::commit,
             commands::pull,
             commands::push,
+            commands::discard,
+            commands::discard_lines,
+            commands::list_discarded,
+            commands::put_back,
+            commands::forget_discarded,
+            commands::undo_steps,
+            commands::undo,
+            commands::redo,
+            commands::progress,
+            commands::merge_branch,
+            commands::rebase_onto,
+            commands::cherry_pick,
+            commands::revert,
+            commands::reset,
+            commands::abort,
+            commands::resume,
+            commands::read_conflict,
+            commands::solve_conflict,
+            commands::own_commits,
+            commands::rewrite,
+            commands::file_versions,
+            commands::blame,
             commands::list_branches,
             commands::create_branch,
             commands::switch_branch,

@@ -8,11 +8,11 @@ use std::{
 };
 
 use crate::{
-    branches,
+    aside, branches, conflict,
     error::{Kind, Result},
     git::{self, tests::git as run_git},
-    stash,
-    work::{self, tests::team},
+    history, rebase, stash, undo,
+    work::{self, tests::team, PullMode},
 };
 
 /// Small and repeatable, so a failure can be replayed from its seed.
@@ -44,21 +44,15 @@ fn on_disk(repo: &Path) -> Ids {
 
 fn in_index(repo: &Path) -> Ids {
     let text = git::run_text(repo, &["ls-files", "-s"]).unwrap();
-    text.lines()
-        .filter_map(|l| Some(l.split(' ').nth(1)?.to_owned()))
+    (text.lines().filter_map(|l| l.split_once('\t')))
+        .filter(|(_, path)| FILES.contains(path))
+        .filter_map(|(entry, _)| Some(entry.split(' ').nth(1)?.to_owned()))
         .collect()
 }
 
-/// What a branch or a stash leads to.
+/// What a branch, a stash, undo or the list of discarded changes leads to.
 fn reachable(repo: &Path) -> Ids {
-    let mut args = vec![
-        "rev-list".to_owned(),
-        "--objects".into(),
-        "--all".into(),
-        "HEAD".into(),
-    ];
-    args.extend(stash::list(repo).unwrap().into_iter().map(|s| s.sha));
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let args = ["rev-list", "--objects", "--all", "--reflog", "HEAD"];
     let text = git::run_text(repo, &args).unwrap();
     text.lines()
         .filter_map(|l| l.split_once(' '))
@@ -105,7 +99,89 @@ impl World {
             .map(|b| (b.name, b.remote))
             .collect();
         let stashes = stash::list(&ali).unwrap();
-        match self.random.below(14) {
+        let head = git::run_text(&ali, &["rev-parse", "HEAD"]).unwrap();
+        let head = head.trim().to_owned();
+        let all = git::run_text(&ali, &["rev-list", "--all", "--max-count=60"]).unwrap();
+        let commits: Vec<String> = all.lines().map(str::to_owned).collect();
+        let changes = work::changes(&ali).unwrap();
+        let conflicted: Vec<String> = (changes.unstaged.iter())
+            .filter(|c| c.kind == work::ChangeKind::Conflicted)
+            .map(|c| c.path.clone())
+            .collect();
+        // Most of the time, an unfinished merge is worked on.
+        if history::progress(&ali).unwrap().is_some() && self.random.below(4) > 0 {
+            return match (conflicted.first(), self.random.below(5)) {
+                (_, 0) => ("abort", history::abort(&ali)),
+                (Some(path), n) => ("solve", {
+                    let id = conflict::read(&ali, path).unwrap().id;
+                    self.count += 1;
+                    let solution = match n {
+                        1 => conflict::Solution::Ours,
+                        2 => conflict::Solution::Theirs,
+                        _ => conflict::Solution::Text(format!("çözüm {}\n", self.count)),
+                    };
+                    conflict::solve(&ali, path, &id, &solution)
+                }),
+                (None, _) => ("resume", history::resume(&ali).map(drop)),
+            };
+        }
+        match self.random.below(28) {
+            14 => ("undo", undo::undo(&ali, &head).map(drop)),
+            15 => ("redo", undo::redo(&ali, &head)),
+            16 | 17 => ("merge", {
+                let (name, remote) = self.random.pick(&names).clone();
+                history::merge(&ali, &name, remote).map(drop)
+            }),
+            18 => ("cherry-pick", {
+                let sha = self.random.pick(&commits).clone();
+                history::cherry_pick(&ali, &sha).map(drop)
+            }),
+            19 => ("revert", {
+                let sha = self.random.pick(&commits).clone();
+                history::revert(&ali, &sha).map(drop)
+            }),
+            20 => ("reset", {
+                let sha = self.random.pick(&commits).clone();
+                let keep = self.random.below(2) == 0;
+                history::reset(&ali, &sha, keep)
+            }),
+            21 => ("rebase onto", {
+                let (name, remote) = self.random.pick(&names).clone();
+                rebase::onto(&ali, &name, remote).map(drop)
+            }),
+            22 | 23 => ("rewrite", {
+                let mut own = rebase::own_commits(&ali).unwrap();
+                own.truncate(4);
+                let mut plan = Vec::new();
+                while !own.is_empty() {
+                    let at = self.random.below(own.len());
+                    let what = *self.random.pick(&[
+                        rebase::What::Keep,
+                        rebase::What::Keep,
+                        rebase::What::Combine,
+                        rebase::What::Drop,
+                    ]);
+                    let message = (self.random.below(3) == 0).then(|| "yeni ileti".to_owned());
+                    plan.push(rebase::Plan {
+                        sha: own.remove(at).sha,
+                        what,
+                        message,
+                    });
+                }
+                rebase::rewrite(&ali, &plan).map(drop)
+            }),
+            24 => ("pull and rebase", work::pull(&ali, PullMode::Rebase).map(drop)),
+            25 | 26 => ("discard", {
+                let files: Vec<String> = changes.unstaged.into_iter().map(|c| c.path).collect();
+                aside::discard(&ali, &files).map(drop)
+            }),
+            27 => ("put back", {
+                let saved = aside::list(&ali).unwrap();
+                match saved.first() {
+                    Some(d) => aside::put_back(&ali, &d.sha),
+                    None => Ok(()),
+                }
+            }),
             0 => ("stage", {
                 let files: Vec<String> = (work::changes(&ali).unwrap().unstaged.into_iter())
                     .map(|c| c.path)
@@ -120,8 +196,8 @@ impl World {
             }),
             2 | 3 => ("commit", work::commit(&ali, "ali", false)),
             4 => ("amend", work::commit(&ali, "ali yine", true)),
-            5 => ("pull", work::pull(&ali, false)),
-            6 => ("pull and merge", work::pull(&ali, true)),
+            5 => ("pull", work::pull(&ali, PullMode::Ask).map(drop)),
+            6 => ("pull and merge", work::pull(&ali, PullMode::Merge).map(drop)),
             7 => ("push", work::push(&ali)),
             8 | 9 => ("switch", {
                 let (name, remote) = self.random.pick(&names).clone();
@@ -155,7 +231,7 @@ impl World {
 fn no_sequence_of_actions_loses_work() {
     let mut done = std::collections::BTreeMap::<&str, u32>::new();
     let mut refused = HashSet::new();
-    // One run takes half a minute. `BUDAK_SEEDS=25 cargo test safety` searches much further.
+    // One run takes about a minute. `BUDAK_SEEDS=25 cargo test safety` searches much further.
     let seeds = std::env::var("BUDAK_SEEDS").map_or(1, |n| n.parse().unwrap());
     for seed in 1..=seeds {
         let (_root, ali, veli) = team();
@@ -182,13 +258,11 @@ fn no_sequence_of_actions_loses_work() {
             let (name, result) = world.step();
             trail.push((name, result.as_ref().err().map(|e| e.kind)));
 
-            // Three actions replace something on purpose: the staged version or the last commit.
+            // Staging replaces an earlier staged version; that is what it is for.
             let mut before = disk;
+            before.extend(saved);
             if !["stage", "unstage"].contains(&name) {
                 before.extend(index);
-            }
-            if name != "amend" {
-                before.extend(saved);
             }
             let after = &(&on_disk(&ali) | &in_index(&ali)) | &reachable(&ali);
             let lost: Vec<_> = before.difference(&after).collect();
@@ -209,8 +283,16 @@ fn no_sequence_of_actions_loses_work() {
     }
     // The test is worth something only if all of this really happened.
     if seeds >= 5 {
-        assert_eq!(done.len(), 12, "{done:?}");
-        for kind in ["Overwrite", "Diverged", "StashConflict", "Uncommitted"] {
+        assert_eq!(done.len(), 27, "{done:?}");
+        for kind in [
+            "Overwrite",
+            "Diverged",
+            "StashConflict",
+            "Uncommitted",
+            "Unfinished",
+            "Shared",
+            "NoLongerFits",
+        ] {
             assert!(refused.contains(kind), "{kind} never happened: {refused:?}");
         }
     }

@@ -1,9 +1,10 @@
-//! Everything that changes a repository: staging, committing, pulling and pushing.
+//! Daily work: staging, committing, pulling and pushing.
 //!
-//! Nothing here can lose work. Files are never overwritten or deleted, history is never
-//! rewritten on the server, and a merge that conflicts is undone.
+//! Nothing here can lose work. Files are never overwritten or deleted, and history is never
+//! rewritten on the server.
 
 use std::{
+    collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Component, Path},
 };
@@ -13,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     error::{AppError, Kind, Result},
     git::{self, Diff, MAX_DIFF_BYTES},
+    history::{self, Outcome},
+    rebase,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -116,7 +119,7 @@ fn parse_changes(text: &str) -> Changes {
 }
 
 /// Paths come from the interface and must stay inside the repository.
-fn check_path(path: &str) -> Result<()> {
+pub fn check_path(path: &str) -> Result<()> {
     let inside = !path.is_empty()
         && !path.contains('\0')
         && Path::new(path)
@@ -191,7 +194,7 @@ pub fn diff(repo: &Path, area: Area, path: &str, old_path: Option<&str>) -> Resu
     })
 }
 
-fn path_list(paths: &[String]) -> Result<Vec<u8>> {
+pub fn path_list(paths: &[String]) -> Result<Vec<u8>> {
     if paths.is_empty() {
         // Git would read an empty list as "everything".
         return Err(AppError::new(Kind::Invalid, "no files"));
@@ -227,19 +230,32 @@ pub fn unstage(repo: &Path, paths: &[String]) -> Result<()> {
 
 /// Moves only the chosen lines of a file. `lines` are line numbers in the diff `id` belongs to.
 pub fn stage_lines(repo: &Path, area: Area, path: &str, id: &str, lines: &[usize]) -> Result<()> {
-    let raw = raw_diff(repo, area, path, None)?;
-    if fingerprint(&raw) != id {
-        return Err(AppError::new(Kind::Outdated, "the file changed"));
-    }
     let undo = area == Area::Staged;
-    let patch = partial_patch(&raw, lines, undo)
-        .ok_or_else(|| AppError::new(Kind::Invalid, "these lines cannot be moved on their own"))?;
+    let patch = chosen_patch(repo, area, path, id, lines, undo)?;
     let mut args = vec!["apply", "--cached", "--whitespace=nowarn"];
     if undo {
         args.push("--reverse");
     }
     args.push("-");
     git::write(repo, &args, &patch)
+}
+
+/// The chosen lines as a patch, if the diff is still the one the user saw. With `undo`, it is
+/// made to be applied in reverse.
+pub fn chosen_patch(
+    repo: &Path,
+    area: Area,
+    path: &str,
+    id: &str,
+    lines: &[usize],
+    undo: bool,
+) -> Result<Vec<u8>> {
+    let raw = raw_diff(repo, area, path, None)?;
+    if fingerprint(&raw) != id {
+        return Err(AppError::new(Kind::Outdated, "the file changed"));
+    }
+    partial_patch(&raw, lines, undo)
+        .ok_or_else(|| AppError::new(Kind::Invalid, "these lines cannot be moved on their own"))
 }
 
 /// Keeps the chosen changes of a diff. The others are turned into what the index already has:
@@ -360,36 +376,40 @@ pub fn commit(repo: &Path, message: &str, amend: bool) -> Result<()> {
     git::write(repo, &args, message.as_bytes())
 }
 
-/// Brings in the commits of the upstream branch. `merge` is needed when both sides have new ones.
-pub fn pull(repo: &Path, merge: bool) -> Result<()> {
+/// What to do if both sides have new commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PullMode {
+    /// Report it, so the user can choose.
+    Ask,
+    Merge,
+    /// Put the commits of this computer on top.
+    Rebase,
+}
+
+/// Brings in the commits of the upstream branch.
+pub fn pull(repo: &Path, mode: PullMode) -> Result<Outcome> {
     git::write(repo, &["fetch", "--quiet"], b"")?;
     let s = git::summary(repo)?;
     if s.upstream.is_none() {
         return Err(AppError::new(Kind::NoUpstream, ""));
     }
     if s.behind == 0 {
-        return Ok(());
+        return Ok(Outcome::Nothing);
     }
-    protect_local_files(repo, "HEAD", "@{upstream}")?;
+    if history::progress(repo)?.is_some() {
+        return Err(AppError::new(Kind::Unfinished, ""));
+    }
     if s.ahead == 0 {
-        return git::write(repo, &["merge", "--ff-only", "--quiet", "@{upstream}"], b"");
+        protect_local_files(repo, "HEAD", "@{upstream}")?;
+        git::write(repo, &["merge", "--ff-only", "--quiet", "@{upstream}"], b"")?;
+        return Ok(Outcome::Done);
     }
-    if !merge {
-        return Err(AppError::new(Kind::Diverged, ""));
+    match mode {
+        PullMode::Ask => Err(AppError::new(Kind::Diverged, "")),
+        PullMode::Merge => history::merge_ref(repo, "@{upstream}"),
+        PullMode::Rebase => rebase::onto_ref(repo, "@{upstream}"),
     }
-    // A clean start is what makes undoing the merge safe.
-    let tracked = git::run_text(repo, &["status", "--porcelain", "--untracked-files=no"])?;
-    if !tracked.is_empty() {
-        return Err(AppError::new(Kind::Uncommitted, ""));
-    }
-    git::write(repo, &["merge", "--no-edit", "--quiet", "@{upstream}"], b"").map_err(|e| {
-        let merging = git::run(repo, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).is_ok();
-        if merging && git::write(repo, &["merge", "--abort"], b"").is_ok() {
-            AppError::new(Kind::Conflict, "")
-        } else {
-            e
-        }
-    })
 }
 
 /// Git treats ignored files as disposable: merging a commit that adds `.env` silently replaces
@@ -406,11 +426,37 @@ pub fn protect_local_files(repo: &Path, from: &str, to: &str) -> Result<()> {
         "--",
     ];
     let new = git::run_text(repo, &args)?;
-    let root = git::run_text(repo, &["rev-parse", "--show-toplevel"])?;
-    let root = Path::new(root.trim_end_matches(['\r', '\n']));
-    let taken: Vec<&str> = new
-        .split('\0')
-        .filter(|p| !p.is_empty())
+    protect_paths(repo, new.split('\0').filter(|p| !p.is_empty()))
+}
+
+/// Like `protect_local_files`, for changes that are merged into files Git already manages. A file
+/// that only changes counts too: where the branch does not have it, Git writes all of it.
+pub fn protect_untracked_files(repo: &Path, from: &str, to: &str) -> Result<()> {
+    let args = [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=AMT",
+        "-z",
+        from,
+        to,
+        "--",
+    ];
+    let touched = git::run_text(repo, &args)?;
+    let tracked = git::run_text(repo, &["ls-files", "-z"])?;
+    let tracked: HashSet<&str> = tracked.split('\0').collect();
+    protect_paths(
+        repo,
+        touched
+            .split('\0')
+            .filter(|p| !p.is_empty() && !tracked.contains(p)),
+    )
+}
+
+/// Refuses if one of `paths`, which Git is about to create, is on disk already.
+pub fn protect_paths<'a>(repo: &Path, paths: impl Iterator<Item = &'a str>) -> Result<()> {
+    let root = git::root(repo)?;
+    let mut taken: Vec<&str> = paths
         .filter(|p| {
             // A file where a folder has to go is in the way too.
             let path = root.join(p);
@@ -422,6 +468,8 @@ pub fn protect_local_files(repo: &Path, from: &str, to: &str) -> Result<()> {
             file_above || path.symlink_metadata().is_ok()
         })
         .collect();
+    taken.sort_unstable();
+    taken.dedup();
     if taken.is_empty() {
         Ok(())
     } else {
@@ -730,7 +778,7 @@ pub mod tests {
         push(&ali).unwrap();
         // Files that are not committed yet survive a pull.
         fs::write(veli.join("yarım.txt"), "iş").unwrap();
-        pull(&veli, false).unwrap();
+        pull(&veli, PullMode::Ask).unwrap();
         assert!(veli.join("a").exists());
         assert_eq!(fs::read_to_string(veli.join("yarım.txt")).unwrap(), "iş");
         assert_eq!(commit(&veli, "x", true).unwrap_err().kind, Kind::AlreadyPushed);
@@ -743,12 +791,12 @@ pub mod tests {
         push(&ali).unwrap();
         add(&veli, "v", "v");
         assert_eq!(push(&veli).unwrap_err().kind, Kind::Rejected);
-        assert_eq!(pull(&veli, false).unwrap_err().kind, Kind::Diverged);
+        assert_eq!(pull(&veli, PullMode::Ask).unwrap_err().kind, Kind::Diverged);
         assert!(!veli.join("a").exists());
         fs::write(veli.join("ortak.txt"), "yarım\n").unwrap();
-        assert_eq!(pull(&veli, true).unwrap_err().kind, Kind::Uncommitted);
+        assert_eq!(pull(&veli, PullMode::Merge).unwrap_err().kind, Kind::Uncommitted);
         fs::write(veli.join("ortak.txt"), "1\n").unwrap();
-        pull(&veli, true).unwrap();
+        pull(&veli, PullMode::Merge).unwrap();
         assert!(veli.join("a").exists() && veli.join("v").exists());
         push(&veli).unwrap();
     }
@@ -760,7 +808,9 @@ pub mod tests {
         push(&ali).unwrap();
         add(&veli, "ortak.txt", "veli\n");
         let before = git::log(&veli, 0, 1).unwrap()[0].sha.clone();
-        assert_eq!(pull(&veli, true).unwrap_err().kind, Kind::Conflict);
+        assert_eq!(pull(&veli, PullMode::Merge).unwrap(), Outcome::Conflicts);
+        assert_eq!(pull(&veli, PullMode::Ask).unwrap_err().kind, Kind::Unfinished);
+        history::abort(&veli).unwrap();
         assert_eq!(fs::read_to_string(veli.join("ortak.txt")).unwrap(), "veli\n");
         assert_eq!(
             git::run_text(&veli, &["rev-parse", "HEAD"]).unwrap().trim(),
@@ -775,7 +825,7 @@ pub mod tests {
         let (_root, ali, veli) = team();
         add(&ali, ".gitignore", ".env\nbuild\n");
         push(&ali).unwrap();
-        pull(&veli, false).unwrap();
+        pull(&veli, PullMode::Ask).unwrap();
         fs::write(veli.join(".env"), "gizli").unwrap();
         fs::write(veli.join("build"), "dosya").unwrap();
         fs::write(ali.join(".env"), "ekip").unwrap();
@@ -789,15 +839,15 @@ pub mod tests {
             assert_eq!(fs::read_to_string(veli.join(".env")).unwrap(), "gizli");
             assert_eq!(fs::read_to_string(veli.join("build")).unwrap(), "dosya");
         };
-        let e = pull(&veli, false).unwrap_err();
+        let e = pull(&veli, PullMode::Ask).unwrap_err();
         assert_eq!((e.kind, e.message.as_str()), (Kind::Overwrite, ".env\nbuild/x"));
         kept();
         add(&veli, "v", "v");
-        assert_eq!(pull(&veli, true).unwrap_err().kind, Kind::Overwrite);
+        assert_eq!(pull(&veli, PullMode::Merge).unwrap_err().kind, Kind::Overwrite);
         kept();
         fs::remove_file(veli.join("build")).unwrap();
         fs::rename(veli.join(".env"), veli.join("yedek")).unwrap();
-        pull(&veli, true).unwrap();
+        pull(&veli, PullMode::Merge).unwrap();
         assert_eq!(fs::read_to_string(veli.join(".env")).unwrap(), "ekip");
     }
 
@@ -807,7 +857,7 @@ pub mod tests {
         add(&ali, "ortak.txt", "ali\n");
         push(&ali).unwrap();
         fs::write(veli.join("ortak.txt"), "yarım\n").unwrap();
-        let e = pull(&veli, false).unwrap_err();
+        let e = pull(&veli, PullMode::Ask).unwrap_err();
         assert_eq!((e.kind, e.message.as_str()), (Kind::Overwrite, "ortak.txt"));
         assert_eq!(fs::read_to_string(veli.join("ortak.txt")).unwrap(), "yarım\n");
     }

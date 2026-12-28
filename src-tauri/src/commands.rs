@@ -9,18 +9,23 @@ use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 
 use crate::{
+    aside::{self, Discarded},
     branches::{self, Branch, Deleted},
     config::{self, Account, Config, ConfigLock},
+    conflict::{self, Conflict, Solution},
     error::{AppError, Kind, Result},
+    file,
     forge::{
         self, Check, CheckState, Choices, Comment, Edit, Edited, FileDiff, Forge, ForgeKind, InboxView,
         Issue, Item, MergeMethod, Merged, Note, Page, Place, Pull, PullDetail, StateFilter, Verdict,
     },
     git::{self, SearchIn},
+    history::{self, Outcome, Progress},
+    rebase::{self, OwnCommit, Plan},
     remote::{self, Remote},
     secrets,
     stash::{self, Stash},
-    update,
+    undo, update,
     work::{self, Area},
 };
 
@@ -262,13 +267,123 @@ pub async fn commit(path: String, message: String, amend: bool) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn pull(path: String, merge: bool) -> Result<()> {
-    blocking(move || work::pull(Path::new(&path), merge)).await
+pub async fn pull(path: String, mode: work::PullMode) -> Result<Outcome> {
+    blocking(move || work::pull(Path::new(&path), mode)).await
 }
 
 #[tauri::command]
 pub async fn push(path: String) -> Result<()> {
     blocking(move || work::push(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn discard(path: String, files: Vec<String>) -> Result<Discarded> {
+    blocking(move || aside::discard(Path::new(&path), &files)).await
+}
+
+#[tauri::command]
+pub async fn discard_lines(path: String, file: String, id: String, lines: Vec<usize>) -> Result<Discarded> {
+    blocking(move || aside::discard_lines(Path::new(&path), &file, &id, &lines)).await
+}
+
+#[tauri::command]
+pub async fn list_discarded(path: String) -> Result<Vec<Discarded>> {
+    blocking(move || aside::list(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn put_back(path: String, sha: String) -> Result<()> {
+    blocking(move || aside::put_back(Path::new(&path), &sha)).await
+}
+
+#[tauri::command]
+pub async fn forget_discarded(path: String, sha: String) -> Result<()> {
+    blocking(move || aside::forget(Path::new(&path), &sha)).await
+}
+
+#[tauri::command]
+pub async fn undo_steps(path: String) -> Result<undo::Steps> {
+    blocking(move || undo::steps(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn undo(path: String, from: String) -> Result<Option<String>> {
+    blocking(move || undo::undo(Path::new(&path), &from)).await
+}
+
+#[tauri::command]
+pub async fn redo(path: String, from: String) -> Result<()> {
+    blocking(move || undo::redo(Path::new(&path), &from)).await
+}
+
+#[tauri::command]
+pub async fn progress(path: String) -> Result<Option<Progress>> {
+    blocking(move || history::progress(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn merge_branch(path: String, name: String, remote: bool) -> Result<Outcome> {
+    blocking(move || history::merge(Path::new(&path), &name, remote)).await
+}
+
+#[tauri::command]
+pub async fn rebase_onto(path: String, name: String, remote: bool) -> Result<Outcome> {
+    blocking(move || rebase::onto(Path::new(&path), &name, remote)).await
+}
+
+#[tauri::command]
+pub async fn cherry_pick(path: String, sha: String) -> Result<Outcome> {
+    blocking(move || history::cherry_pick(Path::new(&path), &sha)).await
+}
+
+#[tauri::command]
+pub async fn revert(path: String, sha: String) -> Result<Outcome> {
+    blocking(move || history::revert(Path::new(&path), &sha)).await
+}
+
+#[tauri::command]
+pub async fn reset(path: String, sha: String, keep: bool) -> Result<()> {
+    blocking(move || history::reset(Path::new(&path), &sha, keep)).await
+}
+
+#[tauri::command]
+pub async fn abort(path: String) -> Result<()> {
+    blocking(move || history::abort(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn resume(path: String) -> Result<Outcome> {
+    blocking(move || history::resume(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn read_conflict(path: String, file: String) -> Result<Conflict> {
+    blocking(move || conflict::read(Path::new(&path), &file)).await
+}
+
+#[tauri::command]
+pub async fn solve_conflict(path: String, file: String, id: String, solution: Solution) -> Result<()> {
+    blocking(move || conflict::solve(Path::new(&path), &file, &id, &solution)).await
+}
+
+#[tauri::command]
+pub async fn own_commits(path: String) -> Result<Vec<OwnCommit>> {
+    blocking(move || rebase::own_commits(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn rewrite(path: String, plan: Vec<Plan>) -> Result<Outcome> {
+    blocking(move || rebase::rewrite(Path::new(&path), &plan)).await
+}
+
+#[tauri::command]
+pub async fn file_versions(path: String, file: String, skip: u32, limit: u32) -> Result<Vec<file::Version>> {
+    blocking(move || file::versions(Path::new(&path), &file, skip, limit)).await
+}
+
+#[tauri::command]
+pub async fn blame(path: String, file: String) -> Result<file::Blame> {
+    blocking(move || file::blame(Path::new(&path), &file)).await
 }
 
 #[tauri::command]

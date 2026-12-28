@@ -4,6 +4,7 @@
 
 use std::{
     collections::HashSet,
+    ffi::OsStr,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
@@ -91,8 +92,20 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
 
 /// `allowed` lists exit codes that mean something other than failure.
 pub fn run_allowing(repo: &Path, args: &[&str], allowed: &[i32]) -> Result<Vec<u8>> {
-    let out = execute(repo, args, b"")?;
+    let out = execute(repo, args, b"", &[])?;
     if out.status.success() || out.status.code().is_some_and(|c| allowed.contains(&c)) {
+        Ok(out.stdout)
+    } else {
+        Err(failure(&out.stderr))
+    }
+}
+
+type Env<'a> = [(&'a str, &'a OsStr)];
+
+/// Like `run`, with input and extra environment variables.
+pub fn run_env(repo: &Path, args: &[&str], input: &[u8], env: &Env) -> Result<Vec<u8>> {
+    let out = execute(repo, args, input, env)?;
+    if out.status.success() {
         Ok(out.stdout)
     } else {
         Err(failure(&out.stderr))
@@ -101,9 +114,13 @@ pub fn run_allowing(repo: &Path, args: &[&str], allowed: &[i32]) -> Result<Vec<u
 
 /// Runs a command that changes the repository, with `input` on its standard input.
 pub fn write(repo: &Path, args: &[&str], input: &[u8]) -> Result<()> {
+    write_env(repo, args, input, &[])
+}
+
+pub fn write_env(repo: &Path, args: &[&str], input: &[u8], env: &Env) -> Result<()> {
     const TRIES: u32 = 6;
     for attempt in 1.. {
-        let out = execute(repo, args, input)?;
+        let out = execute(repo, args, input, env)?;
         if out.status.success() {
             break;
         }
@@ -154,8 +171,8 @@ fn failure(stderr: &[u8]) -> AppError {
     AppError::new(kind, detail)
 }
 
-fn execute(repo: &Path, args: &[&str], input: &[u8]) -> Result<Output> {
-    let mut child = start(repo, args, !input.is_empty())?;
+fn execute(repo: &Path, args: &[&str], input: &[u8], env: &Env) -> Result<Output> {
+    let mut child = start(repo, args, !input.is_empty(), env)?;
     if let Some(mut stdin) = child.stdin.take() {
         // Git may stop reading early when it fails; its own message is the useful one.
         let _ = stdin.write_all(input);
@@ -172,17 +189,20 @@ fn not_run(e: std::io::Error) -> AppError {
     AppError::new(kind, e.to_string())
 }
 
-fn start(repo: &Path, args: &[&str], with_input: bool) -> Result<Child> {
+fn start(repo: &Path, args: &[&str], with_input: bool, env: &Env) -> Result<Child> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
         // A repository's own config must not be able to start programs just by being viewed.
         .args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
+        // Otherwise a merge can write to paths that neither side has, and over local files there.
+        .args(["-c", "merge.directoryRenames=false"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_EDITOR", "true")
         .env("LC_ALL", "C")
+        .envs(env.iter().copied())
         .stdin(if with_input { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -229,6 +249,18 @@ fn shell_path() -> Option<&'static str> {
 #[cfg(not(target_os = "macos"))]
 fn shell_path() -> Option<&'static str> {
     None
+}
+
+/// Where Git keeps `name`; not always in `.git`, for example in a worktree.
+pub fn git_path(repo: &Path, name: &str) -> Result<PathBuf> {
+    let text = run_text(repo, &["rev-parse", "--git-path", name])?;
+    Ok(repo.join(text.trim_end_matches(['\r', '\n'])))
+}
+
+/// The top folder of the working tree. Paths from Git start there.
+pub fn root(repo: &Path) -> Result<PathBuf> {
+    let text = run_text(repo, &["rev-parse", "--show-toplevel"])?;
+    Ok(PathBuf::from(text.trim_end_matches(['\r', '\n'])))
 }
 
 pub fn has_head(repo: &Path) -> bool {
@@ -419,7 +451,7 @@ pub fn search(repo: &Path, text: &str, within: SearchIn, skip: usize, limit: usi
     args.push("--");
 
     // The whole history can be large, so it is read piece by piece and only as far as needed.
-    let mut child = start(repo, &args, false)?;
+    let mut child = start(repo, &args, false, &[])?;
     let mut out = BufReader::new(child.stdout.take().expect("stdout is piped"));
     let (mut found, mut skipped, mut record) = (Vec::new(), 0, Vec::new());
     loop {
@@ -484,7 +516,7 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-fn parse_commit(record: &str) -> Option<Commit> {
+pub fn parse_commit(record: &str) -> Option<Commit> {
     let mut f = record.trim_start_matches('\n').splitn(7, '\x1f');
     let sha = f.next().filter(|s| !s.is_empty())?.to_owned();
     Some(Commit {
