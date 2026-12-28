@@ -7,9 +7,9 @@ use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Map};
 
 use super::{
-    all, next_page, page_of, segment, send, Check, CheckState, Choices, Comment, DiffRefs, Edit, Edited,
-    FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note, Page,
-    Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
+    all, next_page, page_of, segment, send, Check, CheckState, Choices, CiPlace, Comment, DiffRefs, Edit,
+    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note,
+    Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
     PAGE_SIZE,
 };
 use crate::error::{AppError, Kind, Result};
@@ -315,12 +315,24 @@ struct RawEdited {
 }
 
 pub async fn edit(f: &Forge, project: &str, number: u64, pull: bool, edit: &Edit) -> Result<Edited> {
+    let what = if pull { "merge_requests" } else { "issues" };
+    let path = format!("{}/{what}/{number}", project_path(project));
     let mut body = Map::new();
     if let Some(names) = &edit.labels {
-        body.insert("labels".into(), json!(names.join(",")));
+        for (key, names) in [("add_labels", &names.add), ("remove_labels", &names.remove)] {
+            if !names.is_empty() {
+                body.insert(key.into(), json!(names.join(",")));
+            }
+        }
     }
-    if let Some(people) = &edit.assignees {
-        let ids: Vec<u64> = people.iter().map(|p| p.id).collect();
+    if let Some(change) = &edit.assignees {
+        // These can only be replaced as a whole, so the list is built from how it is right now.
+        let now: RawEdited = send(f.get(&path)).await?.json().await?;
+        let ids: Vec<u64> = change
+            .apply(&people(now.assignees))
+            .iter()
+            .map(|p| p.id)
+            .collect();
         // An empty list is ignored; 0 stands for nobody.
         body.insert(
             "assignee_ids".into(),
@@ -330,10 +342,7 @@ pub async fn edit(f: &Forge, project: &str, number: u64, pull: bool, edit: &Edit
     if let Some(id) = edit.milestone {
         body.insert("milestone_id".into(), json!(id));
     }
-    let what = if pull { "merge_requests" } else { "issues" };
-    let req = f
-        .request(Method::PUT, &format!("{}/{what}/{number}", project_path(project)))
-        .json(&body);
+    let req = f.request(Method::PUT, &path).json(&body);
     let mut raw: RawEdited = send(req).await?.json().await?;
     colour(f, project, &mut raw.labels).await;
     Ok(Edited {
@@ -459,6 +468,15 @@ struct RawDetail {
     merge_status: String,
     diff_refs: Option<RawRefs>,
     user: Option<Rights>,
+    head_pipeline: Option<HeadPipeline>,
+}
+
+#[derive(Deserialize)]
+struct HeadPipeline {
+    project_id: u64,
+    sha: String,
+    status: String,
+    web_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -595,6 +613,22 @@ pub async fn pull(f: &Forge, project: &str, number: u64) -> Result<PullDetail> {
         can_delete_source: raw.source_project_id == Some(raw.target_project_id)
             && settings.default_branch.as_deref() != Some(&pull.source),
         refs,
+        ci: raw.head_pipeline.map_or_else(
+            || CiPlace {
+                project: project.to_owned(),
+                sha: pull.head_sha.clone(),
+                result: None,
+            },
+            |p| CiPlace {
+                project: p.project_id.to_string(),
+                sha: p.sha,
+                result: Some(Check {
+                    name: "Pipeline".into(),
+                    state: check_state(&p.status),
+                    url: p.web_url,
+                }),
+            },
+        ),
         pull,
     })
 }
@@ -682,6 +716,7 @@ pub async fn pull_files(f: &Forge, project: &str, number: u64) -> Result<Vec<Fil
                 removed: count('-'),
                 old_path: d.renamed_file.then_some(d.old_path),
                 path: d.new_path,
+                too_large: d.too_large || d.collapsed,
                 patch: (d.diff.starts_with("@@") && !d.too_large && !d.collapsed).then_some(d.diff),
             }
         })

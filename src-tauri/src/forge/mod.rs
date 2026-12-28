@@ -77,11 +77,31 @@ pub struct Choices {
     pub milestones: Vec<Milestone>,
 }
 
+/// What to add and remove. The full list is not sent by the interface, because others may have
+/// changed it since it was read.
+#[derive(Debug, Deserialize)]
+pub struct Difference<T> {
+    pub add: Vec<T>,
+    pub remove: Vec<T>,
+}
+
+impl<T: Clone + PartialEq> Difference<T> {
+    fn apply(&self, now: &[T]) -> Vec<T> {
+        let mut list: Vec<T> = now.iter().filter(|x| !self.remove.contains(x)).cloned().collect();
+        for x in &self.add {
+            if !list.contains(x) {
+                list.push(x.clone());
+            }
+        }
+        list
+    }
+}
+
 /// Only what is present gets changed.
 #[derive(Debug, Default, Deserialize)]
 pub struct Edit {
-    pub labels: Option<Vec<String>>,
-    pub assignees: Option<Vec<Person>>,
+    pub labels: Option<Difference<String>>,
+    pub assignees: Option<Difference<Person>>,
     /// 0 removes the milestone.
     pub milestone: Option<u64>,
 }
@@ -168,6 +188,16 @@ pub struct PullDetail {
     /// The source branch can be deleted: it is in the same project and is not the main branch.
     pub can_delete_source: bool,
     pub refs: DiffRefs,
+    pub ci: CiPlace,
+}
+
+/// Where the CI results of a request are. On GitLab, a fork runs its own.
+#[derive(Debug, Serialize)]
+pub struct CiPlace {
+    pub project: String,
+    pub sha: String,
+    /// The result as a whole, for when the single ones cannot be read.
+    pub result: Option<Check>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -239,8 +269,10 @@ pub struct FileDiff {
     pub old_path: Option<String>,
     pub added: u32,
     pub removed: u32,
-    /// Starts at the first `@@`. `None` if the file is binary or too large for the server.
+    /// Starts at the first `@@`. `None` if there is no text to show.
     pub patch: Option<String>,
+    /// There are changes, but too many for the server to send them.
+    pub too_large: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

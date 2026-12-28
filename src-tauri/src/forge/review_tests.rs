@@ -66,6 +66,50 @@ impl Server {
         Self { url, log }
     }
 
+    /// Answers `path` page by page and everything else with 404.
+    fn paged(path: &'static str, pages: Vec<Value>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut reader = BufReader::new(stream.unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let mut header = String::new();
+                while reader.read_line(&mut header).unwrap() > 2 {
+                    header.clear();
+                }
+                let page = line
+                    .split("page=")
+                    .last()
+                    .and_then(|p| p.split(' ').next()?.parse::<usize>().ok());
+                let found = page
+                    .filter(|_| line.contains(path))
+                    .and_then(|p| Some((p, pages.get(p - 1)?)));
+                let text = match found {
+                    Some((p, body)) => {
+                        let body = body.to_string();
+                        let link = if p < pages.len() {
+                            format!("link: <http://x/?page={}>; rel=\"next\"\r\n", p + 1)
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            "HTTP/1.1 200 OK\r\n{link}content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                    }
+                    None => "HTTP/1.1 404 X\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}".to_owned(),
+                };
+                let _ = reader.get_mut().write_all(text.as_bytes());
+            }
+        });
+        Self {
+            url,
+            log: Log::default(),
+        }
+    }
+
     fn github(&self) -> Forge {
         Forge::new(ForgeKind::Github, &self.url, "tok".into())
     }
@@ -186,7 +230,7 @@ fn github_merge_states() {
 
 #[test]
 fn github_merges_the_version_that_was_seen() {
-    let routes = |merge: u16, delete: u16| {
+    let routes_with = |merge: u16, delete: u16, why: &str| {
         Server::new(vec![
             ("GET /api/v3/repos/ekip/proje/pulls/5/reviews", 200, json!([])),
             ("GET /api/v3/repos/ekip/proje/pulls/5", 200, gh_pull()),
@@ -199,10 +243,11 @@ fn github_merges_the_version_that_was_seen() {
             (
                 "DELETE /api/v3/repos/ekip/proje/git/refs/heads/%C3%B6zellik/a%231",
                 delete,
-                json!({"message": "no"}),
+                json!({"message": why}),
             ),
         ])
     };
+    let routes = |merge, delete| routes_with(merge, delete, "Cannot delete this branch");
     let merge = |s: &Server, delete| {
         block_on(
             s.github()
@@ -221,7 +266,10 @@ fn github_merges_the_version_that_was_seen() {
     // The merge itself worked, so this is not an error.
     assert!(!merge(&routes(200, 403), true).unwrap().source_deleted);
     // The project deletes merged branches by itself.
-    assert!(merge(&routes(200, 422), true).unwrap().source_deleted);
+    let gone = routes_with(200, 422, "Reference does not exist");
+    assert!(merge(&gone, true).unwrap().source_deleted);
+    // A rule protects the branch, so it is still there.
+    assert!(!merge(&routes(200, 422), true).unwrap().source_deleted);
 
     for (status, expected) in [
         (409, Kind::HeadMoved),
@@ -254,7 +302,10 @@ fn github_never_deletes_the_main_branch() {
 
 #[test]
 fn github_reviews_and_comments_on_lines() {
-    let s = Server::new(vec![("POST ", 200, json!({}))]);
+    let s = Server::new(vec![
+        ("POST ", 200, json!({})),
+        ("GET /api/v3/repos/a/b/pulls/5", 200, gh_pull()),
+    ]);
     let f = s.github();
     block_on(f.review("a/b", 5, Verdict::Changes, "lütfen", SHA)).unwrap();
     assert_eq!(
@@ -297,14 +348,23 @@ fn github_reviews_and_comments_on_lines() {
 
 #[test]
 fn github_own_pull_cannot_be_approved() {
-    let s = Server::new(vec![(
-        "POST ",
-        422,
-        json!({"message": "Unprocessable Entity", "errors": ["Can not approve your own pull request"]}),
-    )]);
+    let s = Server::new(vec![
+        (
+            "POST ",
+            422,
+            json!({"message": "Unprocessable Entity", "errors": ["Can not approve your own pull request"]}),
+        ),
+        ("GET /api/v3/repos/a/b/pulls/5", 200, gh_pull()),
+    ]);
     let e = block_on(s.github().review("a/b", 5, Verdict::Approve, "", SHA)).unwrap_err();
     assert_eq!(e.kind, Kind::Refused);
     assert!(e.message.contains("approve your own"), "{}", e.message);
+    // The author pushed after the page was opened. GitHub would take the approval anyway.
+    s.log.lock().unwrap().clear();
+    let old = "2222222222222222222222222222222222222222";
+    let e = block_on(s.github().review("a/b", 5, Verdict::Approve, "", old)).unwrap_err();
+    assert_eq!(e.kind, Kind::HeadMoved);
+    assert!(!s.lines().iter().any(|l| l.starts_with("POST")));
 }
 
 #[test]
@@ -399,17 +459,27 @@ fn github_inbox_joins_assigned_and_reviews() {
 fn github_edits_labels_people_and_milestone() {
     let mut answer = gh_item(7, false, "a/b");
     answer["labels"] = json!([{"name": "bug", "color": "00ff00"}]);
-    let s = Server::new(vec![("PATCH /api/v3/repos/a/b/issues/7", 200, answer)]);
+    // Someone has added "acil" since the page was opened.
+    let mut now = answer.clone();
+    now["labels"] = json!([{"name": "acil", "color": null}, {"name": "eski", "color": null}]);
+    now["assignees"] = json!([{"id": 9, "login": "ali"}]);
+    let s = Server::new(vec![
+        ("PATCH /api/v3/repos/a/b/issues/7", 200, answer),
+        ("GET /api/v3/repos/a/b/issues/7", 200, now),
+    ]);
     let edit = |edit: Edit| {
         s.log.lock().unwrap().clear();
         let edited = block_on(s.github().edit("a/b", 7, true, &edit)).unwrap();
         (edited, s.sent("PATCH"))
     };
     let (edited, sent) = edit(Edit {
-        labels: Some(vec!["bug".into(), "iki kelime".into()]),
+        labels: Some(Difference {
+            add: vec!["bug".into(), "iki kelime".into()],
+            remove: vec!["eski".into()],
+        }),
         ..Edit::default()
     });
-    assert_eq!(sent, json!({"labels": ["bug", "iki kelime"]}));
+    assert_eq!(sent, json!({"labels": ["acil", "bug", "iki kelime"]}));
     // The answer counts, not what was asked for.
     assert_eq!(
         (edited.labels.len(), edited.labels[0].color.as_str()),
@@ -420,11 +490,14 @@ fn github_edits_labels_people_and_milestone() {
         login: "ece".into(),
     };
     let (_, sent) = edit(Edit {
-        assignees: Some(vec![person]),
+        assignees: Some(Difference {
+            add: vec![person],
+            remove: vec![],
+        }),
         milestone: Some(0),
         ..Edit::default()
     });
-    assert_eq!(sent, json!({"assignees": ["ece"], "milestone": null}));
+    assert_eq!(sent, json!({"assignees": ["ali", "ece"], "milestone": null}));
 }
 
 #[test]
@@ -464,6 +537,15 @@ fn github_checks_with_either_kind_of_token() {
     let states: Vec<_> = checks.iter().map(|c| c.state).collect();
     assert_eq!(states, [Success, Success], "a re-run replaces the failure");
 
+    // One workflow for a push and for the request: both count.
+    let flow = |event: &str, end: &str| json!({"name": "CI", "status": "completed", "conclusion": end, "workflow_id": 1, "head_sha": SHA, "event": event});
+    let runs = json!({"workflow_runs": [flow("push", "success"), flow("pull_request", "failure")]});
+    let s = Server::new(vec![("GET /api/v3/repos/a/b/actions/runs", 200, runs)]);
+    let checks = block_on(s.github().checks("a/b", SHA)).unwrap();
+    assert_eq!(checks.len(), 2);
+    let recent = block_on(s.github().recent_checks("a/b")).unwrap();
+    assert_eq!(recent[SHA], Failure);
+
     // Not allowed to see anything is an error, not "no checks".
     assert_eq!(
         kind(block_on(Server::new(vec![]).github().checks("a/b", SHA))),
@@ -500,6 +582,7 @@ fn gl_request() -> Value {
         "labels": ["bug", "yok"], "assignees": [], "reviewers": [{"id": 2, "username": "can"}, {"id": 3, "username": "ece"}],
         "milestone": {"id": 77, "iid": 1, "title": "Ocak"}, "source_project_id": 9, "target_project_id": 9,
         "detailed_merge_status": "mergeable", "merge_status": "can_be_merged", "user": {"can_merge": true},
+        "head_pipeline": {"project_id": 89, "sha": "fork", "status": "failed", "web_url": "u"},
         "diff_refs": {"base_sha": "b", "start_sha": "s", "head_sha": SHA}
     })
 }
@@ -548,6 +631,9 @@ fn gitlab_merge_request() {
     assert_eq!(p.methods, [MergeMethod::Squash, MergeMethod::Merge]);
     assert_eq!((p.merge, p.can_delete_source), (MergeState::Ready, true));
     assert_eq!((p.refs.start.as_str(), p.milestone.unwrap().id), ("s", 77));
+    // The fork ran the pipeline.
+    assert_eq!((p.ci.project.as_str(), p.ci.sha.as_str()), ("89", "fork"));
+    assert_eq!(p.ci.result.unwrap().state, CheckState::Failure);
 }
 
 #[test]
@@ -555,6 +641,7 @@ fn gitlab_works_with_old_servers_and_few_rights() {
     let mut request = gl_request();
     let fields = request.as_object_mut().unwrap();
     fields.remove("detailed_merge_status");
+    fields.remove("head_pipeline");
     fields["merge_status"] = json!("cannot_be_merged");
     fields["user"] = json!({"can_merge": false});
     fields["source_project_id"] = json!(8);
@@ -599,6 +686,8 @@ fn gitlab_works_with_old_servers_and_few_rights() {
     assert_eq!((files[0].added, files[0].removed), (2, 1));
     assert_eq!(files[0].old_path.as_deref(), Some("a"));
     assert!(files[1].patch.is_none() && files[2].patch.is_none());
+    assert!(files[1].too_large && !files[2].too_large);
+    assert_eq!((p.ci.project.as_str(), p.ci.sha.as_str()), ("g/p", SHA));
     assert_eq!(files[2].old_path, None);
 }
 
@@ -656,6 +745,11 @@ fn gitlab_edits() {
     let s = Server::new(vec![
         ("GET /api/v4/projects/g%2Fp/labels", 500, json!({})),
         (
+            "GET /api/v4/projects/g%2Fp/merge_requests/7",
+            200,
+            json!({"assignees": [{"id": 3, "username": "ece"}]}),
+        ),
+        (
             "PUT ",
             200,
             json!({"labels": ["a"], "assignees": [{"id": 3, "username": "ece"}], "milestone": null}),
@@ -665,15 +759,24 @@ fn gitlab_edits() {
     let edited = edit(
         true,
         Edit {
-            labels: Some(vec!["a".into(), "b".into()]),
-            assignees: Some(vec![]),
+            labels: Some(Difference {
+                add: vec!["a".into(), "b".into()],
+                remove: vec!["c".into()],
+            }),
+            assignees: Some(Difference {
+                add: vec![],
+                remove: vec![Person {
+                    id: 3,
+                    login: "ece".into(),
+                }],
+            }),
             milestone: Some(0),
         },
     );
     assert_eq!(edited.labels[0].color, "#888888", "colours are a nicety");
     assert_eq!(
         s.sent("PUT /api/v4/projects/g%2Fp/merge_requests/7"),
-        json!({"labels": "a,b", "assignee_ids": [0], "milestone_id": 0})
+        json!({"add_labels": "a,b", "remove_labels": "c", "assignee_ids": [0], "milestone_id": 0})
     );
     edit(false, Edit::default());
     assert_eq!(s.sent("PUT /api/v4/projects/g%2Fp/issues/7"), json!({}));
@@ -808,4 +911,21 @@ fn gitlab_shows_merged_and_closed_together() {
             (2, &PullState::Merged)
         ]
     );
+}
+
+#[test]
+fn github_reads_all_pages_of_checks() {
+    // The answer names a next page until page 2 was asked for.
+    let run = |name: &str, end: &str| json!({"name": name, "status": "completed", "conclusion": end});
+    let s = Server::paged(
+        "/check-runs",
+        vec![
+            json!({"check_runs": [run("ilk", "success")]}),
+            json!({"check_runs": [run("son", "failure")]}),
+        ],
+    );
+    let checks = block_on(s.github().checks("a/b", SHA)).unwrap();
+    let names: Vec<_> = checks.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["ilk", "son"]);
+    assert_eq!(checks[1].state, CheckState::Failure);
 }

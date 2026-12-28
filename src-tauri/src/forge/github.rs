@@ -7,12 +7,12 @@ use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Map, Value};
 
 use super::{
-    all, next_page, page_of, segment, send, Check, CheckState, Choices, Comment, DiffRefs, Edit, Edited,
-    FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note, Page,
-    Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
+    all, next_page, page_of, segment, send, Check, CheckState, Choices, CiPlace, Comment, DiffRefs, Edit,
+    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note,
+    Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
     PAGE_SIZE,
 };
-use crate::error::{Kind, Result};
+use crate::error::{AppError, Kind, Result};
 
 #[derive(Deserialize)]
 struct User {
@@ -320,12 +320,18 @@ pub async fn choices(f: &Forge, project: &str) -> Result<Choices> {
 /// Pull requests are issues here, so both are changed in the same place.
 pub async fn edit(f: &Forge, project: &str, number: u64, _pull: bool, edit: &Edit) -> Result<Edited> {
     let mut body = Map::new();
-    if let Some(labels) = &edit.labels {
-        body.insert("labels".into(), json!(labels));
-    }
-    if let Some(people) = &edit.assignees {
-        let logins: Vec<&str> = people.iter().map(|p| p.login.as_str()).collect();
-        body.insert("assignees".into(), json!(logins));
+    // Lists can only be replaced as a whole, so they are built from how they are right now.
+    if edit.labels.is_some() || edit.assignees.is_some() {
+        let now = issue(f, project, number).await?;
+        if let Some(labels) = &edit.labels {
+            let names: Vec<String> = now.labels.into_iter().map(|l| l.name).collect();
+            body.insert("labels".into(), json!(labels.apply(&names)));
+        }
+        if let Some(people) = &edit.assignees {
+            let people = people.apply(&now.assignees);
+            let logins: Vec<&str> = people.iter().map(|p| p.login.as_str()).collect();
+            body.insert("assignees".into(), json!(logins));
+        }
     }
     if let Some(id) = edit.milestone {
         body.insert("milestone".into(), if id == 0 { Value::Null } else { json!(id) });
@@ -519,6 +525,11 @@ pub async fn pull(f: &Forge, project: &str, number: u64) -> Result<PullDetail> {
         methods: methods.into_iter().filter(|m| m.0).map(|m| m.1).collect(),
         can_delete_source,
         refs,
+        ci: CiPlace {
+            project: project.to_owned(),
+            sha: pull.head_sha.clone(),
+            result: None,
+        },
         pull,
     })
 }
@@ -603,6 +614,8 @@ pub async fn pull_files(f: &Forge, project: &str, number: u64) -> Result<Vec<Fil
             old_path: r.previous_filename,
             added: r.additions,
             removed: r.deletions,
+            // Binary files have no numbers, files that are too large do.
+            too_large: r.patch.is_none() && r.additions + r.deletions > 0,
             patch: r.patch,
         })
         .collect())
@@ -653,8 +666,16 @@ pub async fn review(
     let event = match verdict {
         Verdict::Approve => "APPROVE",
         Verdict::Changes => "REQUEST_CHANGES",
-        Verdict::Withdraw => return Err(crate::error::AppError::new(Kind::Invalid, "not on GitHub")),
+        Verdict::Withdraw => return Err(AppError::new(Kind::Invalid, "not on GitHub")),
     };
+    // GitHub accepts reviews of old commits, and they count for the new ones as well.
+    let now: RawPull = send(api(f, Method::GET, &format!("/repos/{project}/pulls/{number}")))
+        .await?
+        .json()
+        .await?;
+    if now.head.sha != head {
+        return Err(AppError::new(Kind::HeadMoved, ""));
+    }
     let req = api(
         f,
         Method::POST,
@@ -696,7 +717,7 @@ pub async fn merge(
             match send(api(f, Method::DELETE, &path)).await {
                 Ok(_) => true,
                 // Projects can delete merged branches by themselves; then it is gone already.
-                Err(e) => e.message.starts_with("422") || e.kind == Kind::NotFound,
+                Err(e) => e.kind == Kind::NotFound || e.message.contains("Reference does not exist"),
             }
         }
     };
@@ -728,6 +749,9 @@ struct RawRun {
     head_sha: String,
     #[serde(default)]
     workflow_id: u64,
+    /// One workflow can run for a push and for a request.
+    #[serde(default)]
+    event: String,
 }
 
 impl RawRun {
@@ -756,51 +780,71 @@ struct RawStatus {
 }
 
 pub async fn checks(f: &Forge, project: &str, sha: &str) -> Result<Vec<Check>> {
-    let full_page = [("per_page", FULL_PAGE)];
-    let get = |path: String| send(api(f, Method::GET, &format!("/repos/{project}{path}")).query(&full_page));
+    async fn pages<T: DeserializeOwned, I>(
+        f: &Forge,
+        path: String,
+        items: impl Fn(T) -> Vec<I> + Copy,
+    ) -> Result<Vec<I>> {
+        let path = &path;
+        all(|page| async move {
+            let req = api(f, Method::GET, path).query(&[("per_page", FULL_PAGE), ("page", page)]);
+            let res = send(req).await?;
+            let next = next_page(&res);
+            Ok(Page {
+                items: items(res.json().await?),
+                next,
+            })
+        })
+        .await
+    }
+    let project = format!("/repos/{project}");
 
     // Fine-grained tokens cannot read check runs, only the workflow runs of GitHub Actions.
-    let mut runs = get(format!("/commits/{sha}/check-runs")).await;
+    let mut runs = pages(f, format!("{project}/commits/{sha}/check-runs"), |r: Runs| {
+        r.check_runs
+    })
+    .await;
     if matches!(&runs, Err(e) if matches!(e.kind, Kind::Forbidden | Kind::NotFound)) {
-        runs = get(format!("/actions/runs?head_sha={sha}")).await;
+        runs = pages(f, format!("{project}/actions/runs?head_sha={sha}"), |r: Runs| {
+            r.check_runs
+        })
+        .await;
     }
     // Other CI services report through the older status interface.
-    let statuses = get(format!("/commits/{sha}/status")).await;
-    let mut found = Vec::new();
-    match (runs, statuses) {
-        // Seeing neither is different from there being none.
-        (Err(e), Err(_)) => return Err(e),
-        (runs, statuses) => {
-            if let Ok(res) = runs {
-                let mut seen = Vec::new();
-                for run in res.json::<Runs>().await?.check_runs {
-                    // Latest first; an older run of the same workflow no longer counts.
-                    if run.workflow_id != 0 {
-                        if seen.contains(&run.workflow_id) {
-                            continue;
-                        }
-                        seen.push(run.workflow_id);
-                    }
-                    found.push(Check {
-                        state: run.state(),
-                        name: run.name.unwrap_or_default(),
-                        url: run.html_url,
-                    });
-                }
-            }
-            if let Ok(res) = statuses {
-                found.extend(res.json::<Combined>().await?.statuses.into_iter().map(|s| Check {
-                    name: s.context,
-                    state: match s.state.as_str() {
-                        "success" => CheckState::Success,
-                        "pending" => CheckState::Pending,
-                        _ => CheckState::Failure,
-                    },
-                    url: s.target_url,
-                }));
-            }
-        }
+    let statuses = pages(f, format!("{project}/commits/{sha}/status"), |c: Combined| {
+        c.statuses
+    })
+    .await;
+    // Seeing neither is different from there being none.
+    if let (Err(e), Err(_)) = (&runs, &statuses) {
+        return Err(e.clone());
     }
+    let mut found = Vec::new();
+    let mut seen = Vec::new();
+    for run in runs.unwrap_or_default() {
+        // Latest first; an older run of the same workflow no longer counts.
+        if run.workflow_id != 0 {
+            let key = (run.workflow_id, run.event.clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+        }
+        found.push(Check {
+            state: run.state(),
+            name: run.name.unwrap_or_default(),
+            url: run.html_url,
+        });
+    }
+    found.extend(statuses.unwrap_or_default().into_iter().map(|s| Check {
+        name: s.context,
+        state: match s.state.as_str() {
+            "success" => CheckState::Success,
+            "pending" => CheckState::Pending,
+            _ => CheckState::Failure,
+        },
+        url: s.target_url,
+    }));
     Ok(found)
 }
 
@@ -811,7 +855,7 @@ pub async fn recent_checks(f: &Forge, project: &str) -> Result<HashMap<String, C
     let mut seen = Vec::new();
     let mut states: HashMap<String, CheckState> = HashMap::new();
     for run in runs.check_runs {
-        let key = (run.head_sha.clone(), run.workflow_id);
+        let key = (run.head_sha.clone(), run.workflow_id, run.event.clone());
         if seen.contains(&key) {
             continue;
         }
