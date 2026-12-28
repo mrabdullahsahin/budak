@@ -231,7 +231,7 @@ test("searches commits by author and message, and files by path", async () => {
   await type(".search input", "mina csv");
   await wait(350);
   expect(all(".commit")).toHaveLength(1);
-  expect(all(".commit svg"), "no graph with gaps").toHaveLength(0);
+  expect(all(".commit > svg"), "no graph with gaps").toHaveLength(0);
   await type(".search input", "nothing like this");
   await wait(350);
   expect(shown(".history > p")).toEqual(["No commit matches."]);
@@ -246,7 +246,7 @@ test("searches commits by author and message, and files by path", async () => {
   await type(".search input", "");
   await wait();
   expect(all(".commit")).toHaveLength(everything);
-  expect(all(".commit svg")).toHaveLength(everything);
+  expect(all(".commit > svg")).toHaveLength(everything);
 });
 
 test("a slow answer never replaces a newer one", async () => {
@@ -280,6 +280,205 @@ test("a failed search shows the error and recovers", async () => {
   expect(all(".commit").length).toBeGreaterThan(0);
 });
 
+/** Lets a test answer for the server; `undefined` leaves it to the demo. */
+function intercept(answer: (name: string, args: Record<string, unknown>) => unknown) {
+  const real = window.__TAURI_INTERNALS__.invoke;
+  const calls: [string, Record<string, unknown>][] = [];
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => {
+    calls.push([name, args as Record<string, unknown>]);
+    const own = answer(name, args as Record<string, unknown>);
+    return own === undefined ? real(name, args, options) : own;
+  };
+  return (name: string) => calls.filter((c) => c[0] === name).map((c) => c[1]);
+}
+
+const refuse = (kind: string, message = "") => Promise.reject({ kind, message });
+
+test("the inbox shows what waits and opens it", async () => {
+  await open();
+  expect(document.querySelector(".inbox-button strong")!.textContent).toBe("3");
+  await click("Inbox", ".inbox-button");
+  expect(all(".rows li")).toHaveLength(3);
+  expect(shown(".rows li").filter((r) => r!.includes("Review requested"))).toHaveLength(1);
+  await click("Created by me");
+  expect(shown(".rows li")).toHaveLength(1);
+  await click("Everything open");
+  expect(all(".rows li").length).toBeGreaterThan(8);
+  await type(".inbox-filter", "csv mina");
+  expect(all(".rows li")).toHaveLength(1);
+  await click("Export reports as CSV", ".rows button");
+  expect(document.querySelector(".pull h2")!.textContent).toContain("Export reports as CSV");
+  await click("Back to list");
+  await type(".inbox-filter", "barcode scanner");
+  await click("Barcode scanner", ".rows button");
+  expect(document.querySelector(".markdown table")).not.toBeNull();
+});
+
+test("one unreachable account does not hide the others", async () => {
+  await open();
+  intercept((name, a) => (name === "get_inbox" && a.accountId === "github" ? refuse("network", "no route") : undefined));
+  await click("Refresh");
+  await click("Inbox", ".inbox-button");
+  expect(shown(".error code")).toEqual(["github: no route"]);
+  expect(all(".rows li")).toHaveLength(3);
+});
+
+const openPull = async (title: string) => {
+  await click("requests", "[role=tab]");
+  await click(title, ".rows button");
+};
+
+test("reviews a request: comments on a line and approves", async () => {
+  await open();
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  await click("Files 2", "[role=tab]");
+  expect(shown(".line-notes .comment")[0]).toContain("two columns");
+  // The removed line has an old number, the added one after it a new one.
+  await click("Comment on line 2", ".code-line.del .gutter");
+  await type(".line-notes textarea", "Why not keep this?");
+  await enter(".line-notes textarea");
+  expect(sent("add_note")[0]).toMatchObject({
+    body: "Why not keep this?", place: { path: "src/reports.py", oldLine: 2, newLine: null, refs: { base: "b", start: "s" } },
+  });
+  expect(shown(".line-notes .comment").some((c) => c!.includes("Why not keep this?"))).toBe(true);
+  await click("Conversation", "[role=tab]");
+  expect(shown(".comment").some((c) => c!.includes("src/reports.py:2"))).toBe(true);
+  await click("Approve");
+  expect(sent("review_pull")[0]).toMatchObject({ verdict: "approve", body: "" });
+  expect(shown(".reviewers li")).toEqual(["you Approved"]);
+});
+
+test("changes can only be requested with a reason", async () => {
+  await open();
+  await openPull("Export reports");
+  // The demo's first repository is on GitLab, where this does not exist.
+  const kind = document.querySelector(".pull .number")!.textContent![0];
+  if (kind === "!") return expect(shown("button")).not.toContain("Request changes");
+  expect((find("Request changes") as HTMLButtonElement).disabled).toBe(true);
+  await type(".form textarea", "Please add a test.");
+  await click("Request changes");
+  expect(shown(".reviewers li")).toEqual(["you Requested changes"]);
+});
+
+test("merging asks first, and sends the version that was seen", async () => {
+  await open();
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  await click("Merge", ".merge-box .primary");
+  expect(sent("merge_pull")).toEqual([]);
+  await click("Cancel");
+  await act(async () => document.querySelector<HTMLInputElement>(".merge-box input[type=checkbox]")!.click());
+  await click("Merge", ".merge-box .primary");
+  expect(shown(".merge-box .note p")[0]).toContain("feature/reports into main");
+  await click("Merge now");
+  const [call] = sent("merge_pull");
+  expect(call).toMatchObject({ number: 31, method: "merge", deleteSource: true });
+  expect(call!.head).toMatch(/^[0-9a-f]{40}$/);
+  expect(shown(".pull .state")[0]).toBe("Merged");
+  expect(all(".merge-box")).toHaveLength(0);
+  // The local copy learns about it.
+  expect(sent("fetch_repo")).toHaveLength(1);
+  await click("Back to list");
+  expect(shown(".rows li").some((r) => r!.includes("Export reports"))).toBe(false);
+});
+
+test("a refused merge explains itself and keeps everything", async () => {
+  await open();
+  await openPull("Export reports");
+  await type(".form textarea", "half a thought");
+  await click("Files 2", "[role=tab]");
+  await click("Conversation", "[role=tab]");
+  intercept((name) => (name === "merge_pull" ? refuse("headMoved", "409 Conflict") : undefined));
+  await click("Merge", ".merge-box .primary");
+  await click("Merge now");
+  expect(shown(".error p")[0]).toContain("new commits in the meantime");
+  expect(document.querySelector<HTMLTextAreaElement>(".form textarea")!.value).toBe("half a thought");
+  expect(shown(".pull .state")[0]).toBe("Open");
+});
+
+test("a comment that could not be sent is not lost", async () => {
+  await open();
+  await openPull("Export reports");
+  intercept((name) => (name === "add_note" ? refuse("network", "offline") : undefined));
+  await type(".form textarea", "long text");
+  await enter(".form textarea");
+  expect(shown(".error code")).toEqual(["offline"]);
+  expect(document.querySelector<HTMLTextAreaElement>(".form textarea")!.value).toBe("long text");
+});
+
+test("drafts, own requests and missing rights leave out what is not possible", async () => {
+  await open();
+  await openPull("Read product barcodes");
+  expect(shown(".merge-box")[0]).toContain("still a draft");
+  expect(all(".merge-box button")).toHaveLength(0);
+  expect(document.querySelector<HTMLDetailsElement>(".checks")!.open, "a failure is open from the start").toBe(true);
+  await click("Back to list");
+  const real = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => {
+    if (name === "list_checks") return refuse("forbidden");
+    const answer = await real(name, args, options);
+    return name === "get_pull" ? { ...(answer as object), methods: [] } : answer;
+  };
+  await click("Warn about low stock", ".rows button");
+  expect(shown(".merge-box")[0]).toContain("do not have permission");
+  expect(shown(".review > p")).toEqual(["The token cannot read CI results."]);
+});
+
+test("asks again while the server is still checking", async () => {
+  await open();
+  const start = Date.now();
+  const real = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => {
+    const answer = await real(name, args, options);
+    return name === "get_pull" ? { ...(answer as object), merge: Date.now() - start < 1500 ? "checking" : "ready" } : answer;
+  };
+  await openPull("Export reports");
+  expect(shown(".merge-box")[0]).toContain("still checking");
+  await wait(2100);
+  expect(shown(".merge-box")[0]).toContain("Ready to merge");
+});
+
+test("edits labels, people and milestone of an issue", async () => {
+  await open();
+  const sent = intercept(() => undefined);
+  await click("Issues", "[role=tab]");
+  await click("Barcode scanner", ".rows button");
+  const tick = async (name: string) => {
+    await act(async () => find(name, ".picker label").querySelector("input")!.click());
+  };
+  await click("Change: Labels");
+  await tick("docs");
+  await click("Save");
+  expect(sent("edit_item")[0]).toMatchObject({ number: 48, pull: false, edit: { labels: ["bug", "docs"] } });
+  expect(shown(".meta .label")).toEqual(["bug", "docs"]);
+  await click("Change: Assigned to");
+  await tick("you");
+  await tick("elif");
+  await click("Save");
+  expect(sent("edit_item")[1]!.edit).toEqual({ assignees: [{ id: 3, login: "elif" }] });
+  await click("Change: Milestone");
+  await tick("Later");
+  expect(all(".picker input:checked"), "only one milestone at a time").toHaveLength(1);
+  await tick("Later");
+  await click("Save");
+  expect(sent("edit_item")[2]!.edit).toEqual({ milestone: 0 });
+  expect(shown(".meta dd")).toEqual(["bugdocs", "elif", "None"]);
+  await click("Back to list");
+  expect(shown(".rows li")[0]).toContain("docs");
+});
+
+test("CI marks appear in the history, but not on commits the server does not have", async () => {
+  await open();
+  await click("History", "[role=tab]");
+  const marks = all(".commit").map((c) => c.querySelector(".check-icon")?.getAttribute("aria-label") ?? "");
+  expect(marks[0]).toBe("");
+  expect(marks.filter((m) => m === "Passed").length).toBeGreaterThan(3);
+  await act(async () => all(".commit")[2]!.click());
+  await wait();
+  expect(shown(".detail .checks summary")[0]).toContain("checks passed");
+});
+
 test("every screen works in Turkish", async () => {
   await open("warehouse-api", "tr");
   expect(document.documentElement.lang).toBe("tr");
@@ -288,6 +487,10 @@ test("every screen works in Turkish", async () => {
   await click("Dallar", ".branch");
   await click("Kapat");
   for (const tab of ["Geçmiş", "Issue'lar", "Merge request'ler", "Değişiklikler"]) await click(tab, "[role=tab]");
+  await click("Gelen kutusu", ".inbox-button");
+  await click("Export reports", ".rows button");
+  await click("Dosyalar", "[role=tab]");
+  expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
   await click("Ayarlar");
   await click("Kapat", "dialog button");
   expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);

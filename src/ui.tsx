@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppError, asError, type Page } from "./api";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type Account, api, type AppError, asError, type Label, type Link, type Page } from "./api";
 import { type Key, useText } from "./i18n";
 
 interface NoteProps {
@@ -30,6 +30,22 @@ export function Note({ text, children }: { text: string; children: React.ReactNo
   );
 }
 
+export const AccountsContext = createContext<Account[]>([]);
+
+/** The user's own name on the server of `link`. */
+export function useLogin(link: Link): string {
+  return useContext(AccountsContext).find((a) => a.id === link.accountId)?.login ?? "";
+}
+
+export function Labels({ labels }: { labels: Label[] }) {
+  return labels.map((l) => (
+    <span key={l.name} className="label">
+      <i style={{ background: l.color }} />
+      {l.name}
+    </span>
+  ));
+}
+
 export function WebLink({ url, children }: { url: string; children: React.ReactNode }) {
   return (
     <button type="button" className="link" onClick={() => void api.openUrl(url)}>
@@ -47,6 +63,8 @@ const ICONS = {
   check: "M5 12.5l4.500 4.500L19 7.500",
   edit: "M5 19l1-4L16 5l3 3L9 18z",
   trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
+  dot: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1 2.500h4l1-2.500h5",
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",

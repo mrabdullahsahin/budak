@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type AppError, asError, type Comment, type Issue, type Link, type StateFilter } from "./api";
 import { ago, useText } from "./i18n";
-import { ErrorNote, PageFooter, StateTabs, usePages, WebLink } from "./ui";
+import { Markdown } from "./Markdown";
+import { Meta } from "./Meta";
+import { ErrorNote, Labels, PageFooter, StateTabs, usePages, WebLink } from "./ui";
 
 export function Issues({ link }: { link: Link }) {
   const { t, language } = useText();
@@ -55,12 +57,7 @@ export function Issues({ link }: { link: Link }) {
               <span className="number">#{i.number}</span>
               <span className="grow">
                 {i.title}
-                {i.labels.map((l) => (
-                  <span key={l.name} className="label">
-                    <i style={{ background: l.color }} />
-                    {l.name}
-                  </span>
-                ))}
+                <Labels labels={i.labels} />
               </span>
               <span className="quiet">{i.author}</span>
               <span className="quiet when">{ago(i.updatedAt, language)}</span>
@@ -69,6 +66,32 @@ export function Issues({ link }: { link: Link }) {
         ))}
       </ul>
       <PageFooter pages={pages as never} empty={t(state === "open" ? "noIssuesOpen" : "noIssuesClosed")} />
+    </div>
+  );
+}
+
+/** An issue that is known only by its number. */
+export function IssueByNumber({ link, number, onBack }: { link: Link; number: number; onBack: () => void }) {
+  const { t } = useText();
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
+  useEffect(() => {
+    let current = true;
+    api.issue(link, number).then(
+      (found) => current && setIssue(found),
+      (e: unknown) => current && setError(asError(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [link, number]);
+  if (issue) return <IssueDetail link={link} issue={issue} onBack={onBack} onChange={setIssue} />;
+  return (
+    <div className="pane">
+      <div className="bar">
+        <button onClick={onBack}>{t("back")}</button>
+      </div>
+      {error ? <ErrorNote error={error} /> : <p className="quiet">{t("loading")}</p>}
     </div>
   );
 }
@@ -171,13 +194,18 @@ function IssueDetail({ link, issue, onBack, onChange }: DetailProps) {
         <span className={`state state-${issue.open ? "open" : "closed"}`}>{t(issue.open ? "open" : "closed")}</span>
         {issue.author}, {ago(issue.createdAt, language)}
       </p>
-      <div className="text">{issue.body || <span className="quiet">{t("noDescription")}</span>}</div>
+      <Meta link={link} number={issue.number} pull={false} value={issue} onChange={(meta) => onChange({ ...issue, ...meta })} />
+      {issue.body ? (
+        <Markdown text={issue.body} base={issue.url} />
+      ) : (
+        <p className="quiet text">{t("noDescription")}</p>
+      )}
       {comments.items.map((c) => (
         <div key={c.id} className="comment">
           <p>
             <strong>{c.author}</strong> <span className="quiet">{ago(c.createdAt, language)}</span>
           </p>
-          <div className="text">{c.body}</div>
+          <Markdown text={c.body} base={issue.url} />
         </div>
       ))}
       <PageFooter pages={comments as never} empty="" />

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { version } from "../package.json";
-import { api, type AppError, asError, type Commit, type Config, type Repo, type Summary } from "./api";
+import { api, type AppError, asError, type Commit, type Config, type Link, type Repo, type Summary } from "./api";
 import { Branches } from "./Branches";
 import { Changes } from "./Changes";
+import { useRecentChecks } from "./Checks";
 import { History } from "./History";
 import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
+import { Inbox, useWaiting } from "./Inbox";
 import { Issues } from "./Issues";
 import { Pulls } from "./Pulls";
 import { Settings } from "./Settings";
-import { ErrorNote, Icon } from "./ui";
+import { AccountsContext, ErrorNote, Icon } from "./ui";
 
 const PARALLEL = 6;
 
@@ -26,7 +28,11 @@ export function App() {
   return (
     <LanguageContext value={language}>
       {error && <ErrorNote error={error} />}
-      {config && <Workspace config={config} setConfig={setConfig} />}
+      {config && (
+        <AccountsContext value={config.accounts}>
+          <Workspace config={config} setConfig={setConfig} />
+        </AccountsContext>
+      )}
     </LanguageContext>
   );
 }
@@ -38,6 +44,9 @@ function readSort(): Sort {
   const saved = localStorage.getItem("sort") ?? "";
   return saved in SORTS ? (saved as Sort) : "recent";
 }
+
+/** Stands where the path of the selected repository would be. */
+const INBOX = "budak:inbox";
 
 type Entry = Summary | AppError;
 const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
@@ -131,6 +140,17 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
 
   const update = useUpdate(config.checkUpdates);
 
+  const { waiting, reload } = useWaiting(config.accounts, version);
+  /** One per project, even if it is cloned twice. */
+  const links = useMemo(() => {
+    const found = new Map<string, Link>();
+    for (const r of repos ?? []) {
+      const entry = entries[r.path];
+      if (isSummary(entry) && entry.link) found.set(`${entry.link.accountId} ${entry.link.project}`, entry.link);
+    }
+    return [...found.values()];
+  }, [repos, entries]);
+
   const visible = useMemo(() => {
     const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const found = (repos ?? []).filter((r) => {
@@ -152,6 +172,13 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
     <div className="app">
       <nav className="sidebar" aria-label={t("repositories")}>
         <div className="titlebar" data-tauri-drag-region />
+        {config.accounts.length > 0 && (
+          <button className="inbox-button" aria-current={selected === INBOX} onClick={() => setSelected(INBOX)}>
+            <Icon name="inbox" />
+            <span>{t("inbox")}</span>
+            {waiting && waiting.entries.length > 0 && <strong>{waiting.entries.length}</strong>}
+          </button>
+        )}
         <input
           type="search"
           placeholder={t("filter")}
@@ -204,14 +231,16 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
             <Icon name="settings" />
             {t("settings")}
           </button>
-          <button className="plain-icon" onClick={() => void refresh()} aria-label={t("refresh")} title={t("refresh")}>
+          <button className="plain-icon" onClick={() => (void refresh(), void reload())} aria-label={t("refresh")} title={t("refresh")}>
             <Icon name="refresh" />
           </button>
         </footer>
       </nav>
       <main>
         {error && <ErrorNote error={error} onRetry={() => (setError(null), void refresh())} />}
-        {repo ? (
+        {selected === INBOX && config.accounts.length > 0 ? (
+          <Inbox accounts={config.accounts} links={links} waiting={waiting} onReload={reload} />
+        ) : repo ? (
           <RepoView
             key={repo.path}
             repo={repo}
@@ -222,6 +251,7 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
               setVersion((v) => v + 1);
             }}
             onConnect={(host) => setSettings({ host })}
+            onServerChanged={() => void reload()}
           />
         ) : (
           <div className="blank" data-tauri-drag-region>
@@ -286,9 +316,11 @@ interface RepoViewProps {
   version: number;
   onChanged: () => Promise<void>;
   onConnect: (host: string) => void;
+  /** Something changed on the server that the inbox counts. */
+  onServerChanged: () => void;
 }
 
-function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps) {
+function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged }: RepoViewProps) {
   const { t } = useText();
   const summary = isSummary(entry) ? entry : null;
   // Unfinished work is the likeliest reason to open a repository that has some.
@@ -300,6 +332,8 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
   // Each refresh returns a new object; keep the old one so open lists do not reload.
   const linkKey = JSON.stringify(summary?.link ?? null);
   const link = useMemo(() => JSON.parse(linkKey) as Summary["link"], [linkKey]);
+
+  const checks = useRecentChecks(link, version);
 
   const sync = async (work: () => Promise<void>) => {
     setWorking(true);
@@ -361,7 +395,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
               <Icon name="refresh" />
             </button>
             {summary.upstream && (
-              <button disabled={working} onClick={() => void sync(() => api.pull(repo.path, false))}>
+              <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, false))}>
                 <Icon name="pull" />
                 {t("pull")}
                 {summary.behind > 0 && <strong>{summary.behind}</strong>}
@@ -390,7 +424,7 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
       {error && (
         <ErrorNote error={error}>
           {error.kind === "diverged" && (
-            <button disabled={working} onClick={() => void sync(() => api.pull(repo.path, true))}>
+            <button disabled={working} onClick={() => void sync(() => api.pullBranch(repo.path, true))}>
               {t("mergePull")}
             </button>
           )}
@@ -399,9 +433,14 @@ function RepoView({ repo, entry, version, onChanged, onConnect }: RepoViewProps)
       {tab === "changes" ? (
         summary && <Changes path={repo.path} version={version} summary={summary} onChanged={onChanged} />
       ) : tab === "history" ? (
-        <History path={repo.path} version={version} onBranch={(start) => setBranches({ start })} />
+        <History path={repo.path} version={version} link={link} checks={checks} onBranch={(start) => setBranches({ start })} />
       ) : link ? (
-        tab === "issues" ? <Issues link={link} /> : <Pulls link={link} />
+        tab === "issues" ? (
+          <Issues link={link} />
+        ) : (
+          // A merge on the server is new work for the local branches.
+          <Pulls link={link} checks={checks} onChange={() => (onServerChanged(), void sync(() => api.fetch(repo.path)))} />
+        )
       ) : (
         summary && (
           <div className="blank">

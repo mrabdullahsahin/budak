@@ -1,4 +1,6 @@
-import type { Area, Branch, Change, Config, Issue, Link, Pull, Stash, Summary } from "../../src/api";
+import type {
+  Area, Branch, Change, Check, CheckState, Config, Edit, FileDiff, InboxItem, Issue, Link, Note, Pull, PullDetail, Stash, Summary,
+} from "../../src/api";
 import repos from "./repos.json";
 
 const now = Date.now() / 1000;
@@ -20,9 +22,22 @@ const label = {
   feature: { name: "feature", color: "#3a8a4a" },
   docs: { name: "docs", color: "#428bca" },
 };
+const people = ["you", "mina", "elif", "tom"].map((login, i) => ({ id: i + 1, login }));
+const milestones = ["January release", "Later"].map((title, i) => ({ id: i + 1, title }));
 const samples: [string, keyof typeof label, string, number, string?][] = [
   ["Barcode scanner stays black on some Android phones", "bug", "mina", 3,
-    "The camera permission is granted, but the preview stays black.\n\nSteps:\n1. Open the app\n2. Tap Scan"],
+    `The camera permission is granted, but the preview **stays black**.
+
+1. Open the app
+2. Tap *Scan*
+
+| Phone | Result |
+| --- | --- |
+| Pixel 9 | works |
+| Older than two years | black |
+
+- [x] Permission checked
+- [ ] Tried with \`camera2\``],
   ["Report totals differ from the invoice by one cent", "bug", "elif", 8],
   ["Export stock levels as CSV", "feature", "tom", 26],
   ["Let managers set a minimum quantity per product", "feature", "elif", 50],
@@ -37,16 +52,63 @@ const issues: Issue[] = samples.map(([title, kind, author, hours, body], i) => (
   open: true,
   author,
   labels: [label[kind]],
+  assignees: i === 0 || i === 3 ? [people[0]!] : [],
+  milestone: i < 2 ? milestones[0]! : null,
   comments: i === 0 ? 1 : 0,
   createdAt: hoursAgo(hours + 30),
   updatedAt: hoursAgo(hours),
   url: "",
 }));
-const pulls: Pull[] = [
-  { number: 31, title: "Export reports as CSV", state: "open", draft: false, author: "mina",
-    source: "feature/reports", target: "main", updatedAt: hoursAgo(5), url: "" },
-  { number: 29, title: "Keep working without a connection", state: "open", draft: true, author: "tom",
-    source: "feature/offline-mode", target: "main", updatedAt: hoursAgo(48), url: "" },
+const shaOf = (branch: string) =>
+  repos[0]!.commits.find((c) => c.refs.some((x) => x.kind === "branch" && x.name === branch))?.sha ?? repos[0]!.commits[0]!.sha;
+const pulls: PullDetail[] = (
+  [
+    [31, "Export reports as CSV", "mina", "feature/reports", 5, false,
+      "Adds `to_csv` so that reports open in a spreadsheet.\n\nCloses the oldest request in the list.", "requested"],
+    [29, "Read product barcodes", "tom", "feature/barcode", 48, true, "Works with the camera. Tests are missing.", null],
+    [27, "Warn about low stock", "you", "feature/low-stock", 70, false, "Uses the minimum quantity of each product.", "approved"],
+  ] as const
+).map(([number, title, author, source, hours, draft, body, review]) => ({
+  number, title, author, source, draft, body, state: "open", target: "main", headSha: shaOf(source), url: "",
+  createdAt: hoursAgo(hours + 20), updatedAt: hoursAgo(hours), labels: [label.feature], assignees: [], milestone: null,
+  reviewers: review ? [{ login: review === "requested" ? "you" : "elif", state: review }] : [],
+  merge: draft ? "draft" : "ready", methods: ["merge", "squash"], canDeleteSource: true, refs: { base: "b", start: "s", head: shaOf(source) },
+}));
+const notes = new Map<unknown, Note[]>([
+  [31, [
+    { id: "1", author: "elif", body: "Does Excel open it with the right encoding?", createdAt: hoursAgo(4), review: null, path: null, line: null, oldSide: false },
+    { id: "2", author: "tom", body: "A name with a comma would end up in two columns.", createdAt: hoursAgo(3), review: null, path: "src/reports.py", line: 5, oldSide: false },
+  ]],
+  [27, [{ id: "3", author: "elif", body: "Works well.", createdAt: hoursAgo(60), review: "approved", path: null, line: null, oldSide: false }]],
+]);
+const pullFiles: FileDiff[] = [
+  { path: "src/reports.py", oldPath: null, added: 3, removed: 1, patch:
+`@@ -1,3 +1,5 @@
+ def daily():
+-    return []
++    return rows()
++
++def to_csv(rows): return "\\n".join(",".join(r) for r in rows)
+ # end` },
+  { path: "docs/reports.md", oldPath: null, added: 1, removed: 0, patch: "@@ -1 +1,2 @@\n # Reports\n+Download them as CSV." },
+];
+const projectOf = (a: Record<string, unknown>) => (a.link as Link).project;
+const pullOf = (a: Record<string, unknown>) => pulls.find((p) => p.number === a.number)!;
+const say = (a: Record<string, unknown>, more: Partial<Note>) =>
+  void notes.set(a.number, [...(notes.get(a.number) ?? []), {
+    id: String(Math.random()), author: "you", body: String(a.body ?? ""), createdAt: new Date().toISOString(),
+    review: null, path: null, line: null, oldSide: false, ...more,
+  }]);
+/** CI ran on what is on the server; the state depends on the commit, so it never jumps. */
+const checkOf = (sha: string): CheckState => (sha === shaOf("feature/barcode") ? "failure" : "success");
+const toItem = (x: Issue | PullDetail, pull: boolean): InboxItem => ({
+  project: repos[0]!.project, number: x.number, title: x.title, pull, draft: "draft" in x && x.draft,
+  review: "reviewers" in x && x.reviewers.some((r) => r.login === "you" && r.state === "requested"),
+  author: x.author, labels: x.labels, comments: 0, updatedAt: x.updatedAt, url: "",
+});
+const openItems = (): InboxItem[] => [
+  ...issues.filter((i) => i.open).map((i) => toItem(i, false)),
+  ...pulls.filter((p) => p.state === "open").map((p) => toItem(p, true)),
 ];
 
 const repo = (path: unknown) => repos.find((r) => `~/code/${r.name}` === path)!;
@@ -320,12 +382,20 @@ const commands: Record<string, (args: Args) => unknown> = {
       : repo(a.path).commits.find((c) => c.sha === a.sha)!.files.find((f) => f.path === a.file)!.diff;
     return { text, truncated: false };
   },
+  get_inbox: (a) => {
+    // Everything belongs to the account of the first repository.
+    if (a.accountId !== repos[0]!.kind) return [];
+    const assigned = (i: InboxItem) => !i.pull && issues.find((x) => x.number === i.number)!.assignees.some((p) => p.login === "you");
+    return openItems().filter((i) => (a.view === "created" ? i.author === "you" : i.review || assigned(i)));
+  },
+  open_items: (a) => (isMain(projectOf(a)) ? openItems() : []),
   list_issues: (a) => ({
-    items: isMain(a.project) ? issues.filter((i) => i.open === (a.state === "open")) : [],
+    items: isMain(projectOf(a)) ? issues.filter((i) => i.open === (a.state === "open")) : [],
     next: null,
   }),
+  get_issue: (a) => issues.find((i) => i.number === a.number),
   create_issue: (a) => {
-    const issue: Issue = { ...issues[0]!, number: 49 + issues.length - samples.length, title: String(a.title),
+    const issue: Issue = { ...issues[0]!, number: 49 + issues.length - samples.length, title: String(a.title), assignees: [], milestone: null,
       body: String(a.body), open: true, author: "you", labels: [], comments: 0, createdAt: hoursAgo(0), updatedAt: hoursAgo(0) };
     issues.unshift(issue);
     return issue;
@@ -336,7 +406,45 @@ const commands: Record<string, (args: Args) => unknown> = {
     next: null,
   }),
   add_comment: (a) => ({ id: Math.random(), author: "you", body: a.body, createdAt: hoursAgo(0) }),
-  list_pulls: (a) => ({ items: isMain(a.project) && a.state === "open" ? pulls : [], next: null }),
+  get_choices: () => ({ labels: Object.values(label), people, milestones }),
+  edit_item: (a) => {
+    const item = a.pull ? pullOf(a) : issues.find((i) => i.number === a.number)!;
+    const edit = a.edit as Edit;
+    if (edit.labels) item.labels = Object.values(label).filter((l) => edit.labels!.includes(l.name));
+    if (edit.assignees) item.assignees = edit.assignees;
+    if (edit.milestone !== undefined) item.milestone = milestones.find((m) => m.id === edit.milestone) ?? null;
+    return { labels: item.labels, assignees: item.assignees, milestone: item.milestone };
+  },
+  list_pulls: (a): { items: Pull[]; next: null } => ({
+    items: isMain(projectOf(a)) ? pulls.filter((p) => (p.state === "open") === (a.state === "open")) : [], next: null,
+  }),
+  get_pull: (a) => pullOf(a),
+  list_notes: (a) => notes.get(a.number) ?? [],
+  add_note: (a) => {
+    const place = a.place as { path: string; oldLine: number | null; newLine: number | null } | null;
+    say(a, place ? { path: place.path, line: place.newLine ?? place.oldLine, oldSide: place.newLine === null } : {});
+  },
+  pull_files: () => pullFiles,
+  review_pull: (a) => {
+    const state = a.verdict === "approve" ? "approved" : "changes";
+    const pull = pullOf(a);
+    pull.reviewers = pull.reviewers.filter((r) => r.login !== "you");
+    if (a.verdict !== "withdraw") pull.reviewers.push({ login: "you", state });
+    if (a.verdict !== "withdraw") say(a, { review: state });
+  },
+  merge_pull: (a) => {
+    Object.assign(pullOf(a), { state: "merged" });
+    return { sourceDeleted: true };
+  },
+  set_pull_state: (a) => void Object.assign(pullOf(a), { state: a.open ? "open" : "closed" }),
+  list_checks: (a): Check[] => ["test", "lint", "build"].map((name) => ({
+    name, url: "https://example.com", state: name === "test" ? checkOf(String(a.sha)) : "success",
+  })),
+  // The latest commit is not on the server yet.
+  recent_checks: (a) => {
+    const r = repos.find((x) => x.project === projectOf(a))!;
+    return Object.fromEntries(r.commits.slice(r.ahead).map((c) => [c.sha, checkOf(c.sha)]));
+  },
 };
 
 Object.assign(window, {

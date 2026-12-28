@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AppError, asError, type Commit, type FileChange, type SearchIn } from "./api";
+import { api, type AppError, asError, type CheckState, type Commit, type FileChange, type Link, type SearchIn } from "./api";
+import { CheckIcon, Checks } from "./Checks";
 import { type GraphRow, layout } from "./graph";
 import { ago, useText } from "./i18n";
 import { ErrorNote, Icon } from "./ui";
@@ -23,10 +24,12 @@ interface Query {
 interface Props {
   path: string;
   version: number;
+  link: Link | null;
+  checks: Record<string, CheckState>;
   onBranch: (start: Commit) => void;
 }
 
-export function History({ path, version, onBranch }: Props) {
+export function History({ path, version, link, checks, onBranch }: Props) {
   const { t } = useText();
   const [query, setQuery] = useState<Query>({ text: "", within: "commit" });
   const [commits, setCommits] = useState<Commit[]>([]);
@@ -119,6 +122,7 @@ export function History({ path, version, onBranch }: Props) {
           key={found}
           commits={commits}
           rows={rows}
+          checks={checks}
           selected={selected?.sha ?? null}
           onSelect={setSelected}
           onEnd={() => {
@@ -136,6 +140,7 @@ export function History({ path, version, onBranch }: Props) {
           key={selected.sha}
           path={path}
           commit={selected}
+          link={link}
           onBranch={() => onBranch(selected)}
           onClose={() => setSelected(null)}
         />
@@ -148,12 +153,13 @@ interface ListProps {
   commits: Commit[];
   /** Null for search results: a graph with most commits missing would mislead. */
   rows: GraphRow[] | null;
+  checks: Record<string, CheckState>;
   selected: string | null;
   onSelect: (commit: Commit) => void;
   onEnd: () => void;
 }
 
-function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
+function CommitList({ commits, rows, checks, selected, onSelect, onEnd }: ListProps) {
   const { t } = useText();
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 600 });
@@ -208,6 +214,7 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
           <CommitRow
             key={c.sha}
             commit={c}
+            check={checks[c.sha]}
             row={rows?.[first + i] ?? null}
             top={(first + i) * ROW}
             graphWidth={graphWidth}
@@ -222,6 +229,7 @@ function CommitList({ commits, rows, selected, onSelect, onEnd }: ListProps) {
 
 interface RowProps {
   commit: Commit;
+  check: CheckState | undefined;
   row: GraphRow | null;
   top: number;
   graphWidth: number;
@@ -229,7 +237,7 @@ interface RowProps {
   onSelect: (commit: Commit) => void;
 }
 
-const CommitRow = memo(function CommitRow({ commit, row, top, graphWidth, selected, onSelect }: RowProps) {
+const CommitRow = memo(function CommitRow({ commit, check, row, top, graphWidth, selected, onSelect }: RowProps) {
   const { language } = useText();
   return (
     <div
@@ -251,7 +259,10 @@ const CommitRow = memo(function CommitRow({ commit, row, top, graphWidth, select
       </span>
       <span className="author">{commit.author}</span>
       <span className="when">{ago(commit.date, language)}</span>
-      <code>{commit.sha.slice(0, 7)}</code>
+      <span className="commit-id">
+        {check && <CheckIcon state={check} />}
+        <code>{commit.sha.slice(0, 7)}</code>
+      </span>
     </div>
   );
 });
@@ -300,11 +311,12 @@ type CommitFile = FileChange & { sha: string };
 interface DetailProps {
   path: string;
   commit: Commit;
+  link: Link | null;
   onBranch: () => void;
   onClose: () => void;
 }
 
-function CommitDetail({ path, commit, onBranch, onClose }: DetailProps) {
+function CommitDetail({ path, commit, link, onBranch, onClose }: DetailProps) {
   const { t, language } = useText();
   return (
     <section className="detail">
@@ -321,6 +333,7 @@ function CommitDetail({ path, commit, onBranch, onClose }: DetailProps) {
           {commit.author} &lt;{commit.email}&gt;, {new Date(commit.date * 1000).toLocaleString(language)}
           {commit.parents.length > 1 && `, ${t("merge")}`} <code>{commit.sha}</code>
         </p>
+        {link && <Checks link={link} sha={commit.sha} optional />}
       </header>
       <FileDiffs path={path} shas={[commit.sha]} />
     </section>

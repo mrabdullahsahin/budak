@@ -128,13 +128,65 @@ export interface Page<T> {
   next: number | null;
 }
 
+export interface Label {
+  name: string;
+  color: string;
+}
+
+export interface Person {
+  id: number;
+  login: string;
+}
+
+export interface Milestone {
+  id: number;
+  title: string;
+}
+
+/** What can be chosen in a project. */
+export interface Choices {
+  labels: Label[];
+  people: Person[];
+  milestones: Milestone[];
+}
+
+/** Only what is present gets changed; milestone 0 removes it. */
+export interface Edit {
+  labels?: string[];
+  assignees?: Person[];
+  milestone?: number;
+}
+
+export interface Edited {
+  labels: Label[];
+  assignees: Person[];
+  milestone: Milestone | null;
+}
+
+export interface InboxItem {
+  project: string;
+  number: number;
+  title: string;
+  pull: boolean;
+  draft: boolean;
+  /** The user's review was asked for. */
+  review: boolean;
+  author: string;
+  labels: Label[];
+  comments: number;
+  updatedAt: string;
+  url: string;
+}
+
 export interface Issue {
   number: number;
   title: string;
   body: string;
   open: boolean;
   author: string;
-  labels: { name: string; color: string }[];
+  labels: Label[];
+  assignees: Person[];
+  milestone: Milestone | null;
   comments: number;
   createdAt: string;
   updatedAt: string;
@@ -156,8 +208,68 @@ export interface Pull {
   author: string;
   source: string;
   target: string;
+  headSha: string;
   updatedAt: string;
   url: string;
+}
+
+export type ReviewState = "requested" | "commented" | "approved" | "changes";
+export type MergeMethod = "merge" | "squash" | "rebase";
+export type Verdict = "approve" | "changes" | "withdraw";
+export type CheckState = "success" | "failure" | "pending" | "skipped";
+
+/** Names the version of the changes that was looked at. */
+export interface DiffRefs {
+  base: string;
+  start: string;
+  head: string;
+}
+
+export interface PullDetail extends Pull, Edited {
+  body: string;
+  createdAt: string;
+  reviewers: { login: string; state: ReviewState }[];
+  merge: "ready" | "conflicts" | "behind" | "draft" | "blocked" | "checking";
+  /** Empty without permission to merge. */
+  methods: MergeMethod[];
+  canDeleteSource: boolean;
+  refs: DiffRefs;
+}
+
+export interface Note {
+  id: string;
+  author: string;
+  body: string;
+  createdAt: string;
+  review: ReviewState | null;
+  path: string | null;
+  /** Null if the line is no longer part of the changes. */
+  line: number | null;
+  oldSide: boolean;
+}
+
+export interface FileDiff {
+  path: string;
+  oldPath: string | null;
+  added: number;
+  removed: number;
+  /** Null if the file is binary or too large for the server. */
+  patch: string | null;
+}
+
+/** Where a comment on a line goes. */
+export interface Place {
+  refs: DiffRefs;
+  path: string;
+  oldPath: string | null;
+  oldLine: number | null;
+  newLine: number | null;
+}
+
+export interface Check {
+  name: string;
+  state: CheckState;
+  url: string | null;
 }
 
 export interface AppError {
@@ -169,8 +281,6 @@ export function asError(e: unknown): AppError {
   if (typeof e === "object" && e !== null && "kind" in e && "message" in e) return e as AppError;
   return { kind: "other", message: String(e) };
 }
-
-const on = ({ accountId, project }: Link) => ({ accountId, project });
 
 export const api = {
   config: () => invoke<Config>("get_config"),
@@ -208,7 +318,7 @@ export const api = {
     invoke<void>("stage_lines", { path, area, file, id, lines }),
   lastMessage: (path: string) => invoke<string>("last_message", { path }),
   commit: (path: string, message: string, amend: boolean) => invoke<void>("commit", { path, message, amend }),
-  pull: (path: string, merge: boolean) => invoke<void>("pull", { path, merge }),
+  pullBranch: (path: string, merge: boolean) => invoke<void>("pull", { path, merge }),
   push: (path: string) => invoke<void>("push", { path }),
   branches: (path: string) => invoke<Branch[]>("list_branches", { path }),
   /** Creates it and switches to it. `stash` puts uncommitted work aside first. */
@@ -228,16 +338,34 @@ export const api = {
   restoreStash: (path: string, { sha, message }: Stash) => invoke<void>("restore_stash", { path, sha, message }),
   fetch: (path: string) => invoke<void>("fetch_repo", { path }),
 
-  issues: (link: Link, state: StateFilter, page: number) =>
-    invoke<Page<Issue>>("list_issues", { ...on(link), state, page }),
-  createIssue: (link: Link, title: string, body: string) =>
-    invoke<Issue>("create_issue", { ...on(link), title, body }),
+  /** `forMe` is what is assigned to the user or waits for their review. */
+  inbox: (accountId: string, view: "forMe" | "created") => invoke<InboxItem[]>("get_inbox", { accountId, view }),
+  openItems: (link: Link) => invoke<InboxItem[]>("open_items", { link }),
+  issues: (link: Link, state: StateFilter, page: number) => invoke<Page<Issue>>("list_issues", { link, state, page }),
+  issue: (link: Link, number: number) => invoke<Issue>("get_issue", { link, number }),
+  createIssue: (link: Link, title: string, body: string) => invoke<Issue>("create_issue", { link, title, body }),
   setIssueOpen: (link: Link, number: number, open: boolean) =>
-    invoke<Issue>("set_issue_state", { ...on(link), number, open }),
+    invoke<Issue>("set_issue_state", { link, number, open }),
   comments: (link: Link, number: number, page: number) =>
-    invoke<Page<Comment>>("list_comments", { ...on(link), number, page }),
-  addComment: (link: Link, number: number, body: string) =>
-    invoke<Comment>("add_comment", { ...on(link), number, body }),
-  pulls: (link: Link, state: StateFilter, page: number) =>
-    invoke<Page<Pull>>("list_pulls", { ...on(link), state, page }),
+    invoke<Page<Comment>>("list_comments", { link, number, page }),
+  addComment: (link: Link, number: number, body: string) => invoke<Comment>("add_comment", { link, number, body }),
+  choices: (link: Link) => invoke<Choices>("get_choices", { link }),
+  /** Resolves to how it looks afterwards, which can be less than what was asked for. */
+  edit: (link: Link, number: number, pull: boolean, edit: Edit) =>
+    invoke<Edited>("edit_item", { link, number, pull, edit }),
+  pulls: (link: Link, state: StateFilter, page: number) => invoke<Page<Pull>>("list_pulls", { link, state, page }),
+  pull: (link: Link, number: number) => invoke<PullDetail>("get_pull", { link, number }),
+  notes: (link: Link, number: number) => invoke<Note[]>("list_notes", { link, number }),
+  addNote: (link: Link, number: number, body: string, place: Place | null) =>
+    invoke<void>("add_note", { link, number, body, place }),
+  pullFiles: (link: Link, number: number) => invoke<FileDiff[]>("pull_files", { link, number }),
+  /** `head` is the commit that was looked at; the server refuses if there is a newer one. */
+  reviewPull: (link: Link, number: number, verdict: Verdict, body: string, head: string) =>
+    invoke<void>("review_pull", { link, number, verdict, body, head }),
+  mergePull: (link: Link, number: number, method: MergeMethod, head: string, deleteSource: boolean) =>
+    invoke<{ sourceDeleted: boolean }>("merge_pull", { link, number, method, head, deleteSource }),
+  setPullOpen: (link: Link, number: number, open: boolean) =>
+    invoke<void>("set_pull_state", { link, number, open }),
+  checks: (link: Link, sha: string) => invoke<Check[]>("list_checks", { link, sha }),
+  recentChecks: (link: Link) => invoke<Record<string, CheckState>>("recent_checks", { link }),
 };

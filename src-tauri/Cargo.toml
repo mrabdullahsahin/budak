@@ -1,6 +1,6 @@
 [package]
 name = "budak"
-version = "0.2.1"
+version = "0.3.0"
 description = "Desktop client for all your repositories"
 authors = ["Abdullah Sahin"]
 license-file = "../LICENSE.md"

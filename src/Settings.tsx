@@ -114,6 +114,8 @@ export function Settings({ config, host, onChange, onAddFolder, onClose }: Props
   );
 }
 
+/** Fills in the form, so nobody has to look for the right boxes. */
+const TOKEN = "name=Budak&issues=write&pull_requests=write&contents=write&actions=read&statuses=read";
 const DEFAULTS: Record<ForgeKind, string> = { github: "https://github.com", gitlab: "https://gitlab.com" };
 
 interface FormProps {
@@ -151,7 +153,7 @@ function AccountForm({ host, onCancel, onAdded }: FormProps) {
   const tokenPage =
     kind === "gitlab"
       ? `${base}/-/user_settings/personal_access_tokens?name=Budak&scopes=api`
-      : `${base}/settings/personal-access-tokens/new`;
+      : `${base}/settings/personal-access-tokens/new?${TOKEN}`;
 
   return (
     <form className="form" onSubmit={(e) => void submit(e)}>
