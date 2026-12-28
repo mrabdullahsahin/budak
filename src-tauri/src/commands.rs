@@ -11,7 +11,8 @@ use crate::{
     forge::{self, Comment, Forge, ForgeKind, Issue, Page, Pull, StateFilter},
     git,
     remote::{self, Remote},
-    secrets,
+    secrets, update,
+    work::{self, Area},
 };
 
 fn config_path(app: &AppHandle) -> Result<PathBuf> {
@@ -192,6 +193,72 @@ pub async fn commit_diff(
 #[tauri::command]
 pub async fn fetch_repo(path: String) -> Result<()> {
     blocking(move || git::fetch(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn repo_changes(path: String) -> Result<work::Changes> {
+    blocking(move || work::changes(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn change_diff(
+    path: String,
+    area: Area,
+    file: String,
+    old_file: Option<String>,
+) -> Result<work::ChangeDiff> {
+    blocking(move || work::diff(Path::new(&path), area, &file, old_file.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn stage(path: String, files: Vec<String>) -> Result<()> {
+    blocking(move || work::stage(Path::new(&path), &files)).await
+}
+
+#[tauri::command]
+pub async fn unstage(path: String, files: Vec<String>) -> Result<()> {
+    blocking(move || work::unstage(Path::new(&path), &files)).await
+}
+
+#[tauri::command]
+pub async fn stage_lines(
+    path: String,
+    area: Area,
+    file: String,
+    id: String,
+    lines: Vec<usize>,
+) -> Result<()> {
+    blocking(move || work::stage_lines(Path::new(&path), area, &file, &id, &lines)).await
+}
+
+#[tauri::command]
+pub async fn last_message(path: String) -> Result<String> {
+    blocking(move || work::last_message(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn commit(path: String, message: String, amend: bool) -> Result<()> {
+    blocking(move || work::commit(Path::new(&path), &message, amend)).await
+}
+
+#[tauri::command]
+pub async fn pull(path: String, merge: bool) -> Result<()> {
+    blocking(move || work::pull(Path::new(&path), merge)).await
+}
+
+#[tauri::command]
+pub async fn push(path: String) -> Result<()> {
+    blocking(move || work::push(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub fn set_check_updates(app: AppHandle, lock: State<ConfigLock>, enabled: bool) -> Result<Config> {
+    edit_config(&app, &lock, |c| c.check_updates = enabled)
+}
+
+#[tauri::command]
+pub async fn newer_version() -> Result<Option<String>> {
+    update::newer().await
 }
 
 async fn open_forge(app: AppHandle, account_id: String) -> Result<Forge> {

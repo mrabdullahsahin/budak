@@ -11,12 +11,25 @@ use crate::{
 #[derive(Default)]
 pub struct ConfigLock(pub Mutex<()>);
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
     pub folders: Vec<String>,
     pub accounts: Vec<Account>,
     pub language: Option<String>,
+    /// Asks GitHub once a day whether a newer version is out.
+    pub check_updates: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            folders: Vec::new(),
+            accounts: Vec::new(),
+            language: None,
+            check_updates: true,
+        }
+    }
 }
 
 /// Never contains the token; see `secrets`.

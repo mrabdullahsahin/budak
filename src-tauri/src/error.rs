@@ -12,6 +12,20 @@ pub struct AppError {
 pub enum Kind {
     Git,
     GitMissing,
+    /// Another program is changing the repository.
+    Locked,
+    NoIdentity,
+    NoAccess,
+    NoRemote,
+    NoUpstream,
+    Detached,
+    /// The server has commits this computer does not have.
+    Rejected,
+    Diverged,
+    Uncommitted,
+    Conflict,
+    Outdated,
+    AlreadyPushed,
     Unauthorized,
     Forbidden,
     NotFound,

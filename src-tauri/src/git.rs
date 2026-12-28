@@ -1,11 +1,13 @@
-//! Read access to local repositories through the system `git`.
+//! Local repositories, read through the system `git`. What changes them is in `work`.
 //!
 //! Using the user's own git means their credentials, SSH setup and config just work.
 
 use std::{
     collections::HashSet,
+    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
+    time::Duration,
 };
 
 use serde::Serialize;
@@ -13,7 +15,7 @@ use serde::Serialize;
 use crate::error::{AppError, Kind, Result};
 
 const MAX_SCAN_DEPTH: usize = 5;
-const MAX_DIFF_BYTES: usize = 1_000_000;
+pub const MAX_DIFF_BYTES: usize = 1_000_000;
 const SKIPPED_DIRS: [&str; 5] = ["node_modules", "target", "vendor", "Library", "AppData"];
 
 #[derive(Debug, Clone, Serialize)]
@@ -33,6 +35,8 @@ pub struct Summary {
     pub changed: u32,
     pub conflicted: u32,
     pub remote_url: Option<String>,
+    /// Also true for addresses that are not on a known kind of server.
+    pub has_remote: bool,
     /// Unix time of the last commit, `None` in an empty repository.
     pub last_commit_at: Option<i64>,
 }
@@ -80,7 +84,61 @@ pub struct Diff {
     pub truncated: bool,
 }
 
-fn run(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
+pub fn run(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
+    run_allowing(repo, args, &[])
+}
+
+/// `allowed` lists exit codes that mean something other than failure.
+pub fn run_allowing(repo: &Path, args: &[&str], allowed: &[i32]) -> Result<Vec<u8>> {
+    let out = execute(repo, args, b"")?;
+    if out.status.success() || out.status.code().is_some_and(|c| allowed.contains(&c)) {
+        Ok(out.stdout)
+    } else {
+        Err(failure(&out.stderr))
+    }
+}
+
+/// Runs a command that changes the repository, with `input` on its standard input.
+pub fn write(repo: &Path, args: &[&str], input: &[u8]) -> Result<()> {
+    const TRIES: u32 = 6;
+    for attempt in 1.. {
+        let out = execute(repo, args, input)?;
+        if out.status.success() {
+            break;
+        }
+        let error = failure(&out.stderr);
+        // An editor often holds the lock for a moment while it reads the status.
+        if error.kind != Kind::Locked || attempt == TRIES {
+            return Err(error);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Ok(())
+}
+
+fn failure(stderr: &[u8]) -> AppError {
+    let text = String::from_utf8_lossy(stderr);
+    let has = |s: &str| text.contains(s);
+    let kind = if has("index.lock") {
+        Kind::Locked
+    } else if has("user.email") || has("user.name") || has("empty ident") {
+        Kind::NoIdentity
+    } else if has("[rejected]") {
+        Kind::Rejected
+    } else if has("Authentication failed")
+        || has("could not read Username")
+        || has("Permission denied (publickey")
+    {
+        Kind::NoAccess
+    } else {
+        Kind::Git
+    };
+    // Git's long explanation repeats what the interface says for this one.
+    let detail = if kind == Kind::Rejected { "" } else { text.trim() };
+    AppError::new(kind, detail)
+}
+
+fn execute(repo: &Path, args: &[&str], input: &[u8]) -> Result<Output> {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
@@ -89,31 +147,78 @@ fn run(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_EDITOR", "true")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null());
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(path) = shell_path() {
+        cmd.env("PATH", path);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let out = cmd.output().map_err(|e| {
+    let failed = |e: std::io::Error| {
         let kind = if e.kind() == std::io::ErrorKind::NotFound {
             Kind::GitMissing
         } else {
             Kind::Git
         };
         AppError::new(kind, e.to_string())
-    })?;
-    if out.status.success() {
-        Ok(out.stdout)
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        Err(AppError::new(Kind::Git, stderr.trim()))
+    };
+    let mut child = cmd.spawn().map_err(failed)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        // Git may stop reading early when it fails; its own message is the useful one.
+        let _ = stdin.write_all(input);
     }
+    child.wait_with_output().map_err(failed)
 }
 
-fn run_text(repo: &Path, args: &[&str]) -> Result<String> {
+/// The PATH of the user's terminal. Apps opened from the macOS Dock get a short one, without
+/// the places where hooks, Git LFS and signing programs are usually installed.
+#[cfg(target_os = "macos")]
+fn shell_path() -> Option<&'static str> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        const MARK: &str = "__budak__";
+        let shell = std::env::var("SHELL").ok()?;
+        let child = Command::new(shell)
+            .args(["-ilc", "printf '__budak__%s__budak__' \"$PATH\""])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || send.send(child.wait_with_output()));
+        // A slow or waiting shell profile must not stop the app.
+        let out = receive.recv_timeout(Duration::from_secs(5)).ok()?.ok()?;
+        let text = String::from_utf8(out.stdout).ok()?;
+        text.split(MARK)
+            .nth(1)
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+    })
+    .as_deref()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn shell_path() -> Option<&'static str> {
+    None
+}
+
+pub fn has_head(repo: &Path) -> bool {
+    run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok()
+}
+
+pub fn run_text(repo: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&run(repo, args)?).into_owned())
 }
 
@@ -168,6 +273,7 @@ pub fn summary(repo: &Path) -> Result<Summary> {
     let status = run_text(repo, &["status", "--porcelain=v2", "--branch", "-z"])?;
     let mut s = parse_status(&status);
     s.remote_url = remote_url(repo, s.upstream.as_deref());
+    s.has_remote = s.remote_url.is_some();
     s.last_commit_at = run_text(repo, &["log", "-1", "--format=%ct"])
         .ok()
         .and_then(|t| t.trim().parse().ok());
@@ -225,7 +331,7 @@ fn remote_url(repo: &Path, upstream: Option<&str>) -> Option<String> {
 }
 
 pub fn log(repo: &Path, skip: u32, limit: u32) -> Result<Vec<Commit>> {
-    let has_head = run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok();
+    let has_head = has_head(repo);
     let skip = format!("--skip={skip}");
     let limit = format!("--max-count={limit}");
     let mut args = vec![
@@ -378,11 +484,11 @@ pub fn fetch(repo: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
 
-    fn git(dir: &Path, args: &[&str]) {
+    pub fn git(dir: &Path, args: &[&str]) {
         let ok = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -404,7 +510,7 @@ mod tests {
         );
     }
 
-    fn sample() -> tempfile::TempDir {
+    pub fn sample() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path();
         git(p, &["init", "-q", "-b", "main"]);

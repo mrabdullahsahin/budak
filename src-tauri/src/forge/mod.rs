@@ -156,7 +156,7 @@ impl Forge {
     }
 }
 
-fn client() -> &'static Client {
+pub fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder()
@@ -192,7 +192,7 @@ pub fn normalize_base_url(input: &str) -> Result<String> {
     })
 }
 
-async fn send(req: RequestBuilder) -> Result<Response> {
+pub async fn send(req: RequestBuilder) -> Result<Response> {
     let res = req.send().await?;
     let status = res.status();
     if status.is_success() {

@@ -8,6 +8,8 @@ mod forge;
 mod git;
 mod remote;
 mod secrets;
+mod update;
+mod work;
 
 fn main() {
     tauri::Builder::default()
@@ -25,6 +27,17 @@ fn main() {
             commands::commit_files,
             commands::commit_diff,
             commands::fetch_repo,
+            commands::repo_changes,
+            commands::change_diff,
+            commands::stage,
+            commands::unstage,
+            commands::stage_lines,
+            commands::last_message,
+            commands::commit,
+            commands::pull,
+            commands::push,
+            commands::set_check_updates,
+            commands::newer_version,
             commands::list_issues,
             commands::create_issue,
             commands::set_issue_state,
