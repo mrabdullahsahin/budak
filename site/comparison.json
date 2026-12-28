@@ -12,6 +12,8 @@
       "yes", "no", "no", "no", "yes", "yes" ] },
     { "short": true, "name": { "en": "Commit, pull and push", "tr": "Commit, pull ve push" }, "values": [
       "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "name": { "en": "Branches and stash", "tr": "Dallar ve stash" }, "values": [
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
     { "short": true, "name": { "en": "Rebase", "tr": "Rebase" }, "values": [
       ["no", { "en": "Not yet", "tr": "Henüz yok" }], "yes", "yes", "yes", "yes", "yes" ] },
     { "short": true, "name": { "en": "Create issues inside the app", "tr": "Uygulama içinden issue açma" }, "values": [

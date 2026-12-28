@@ -29,6 +29,12 @@
 </section>
 
 <section class="wide">
+<h2>Switch without losing your place</h2>
+<p>Move to another branch, open a new one from any commit, or pick up one a colleague pushed. If unfinished work is in the way, Budak offers to stash it, and you bring it back when you return.</p>
+{{shot branches "Branch list of warehouse-api in Budak, with four branches on this computer and one that is only on the server"}}
+</section>
+
+<section class="wide">
 <h2>Handle issues without opening a browser</h2>
 <p>Open an issue, answer it, close it or open it again. GitHub and GitLab look the same in Budak, so switching between a work project and a hobby project takes one click.</p>
 {{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
@@ -59,7 +65,7 @@
 
 <section>
 <h2>What it does not do yet</h2>
-<p>Budak cannot switch branches or stash yet; that comes next. Reviews follow, and then tools that rewrite history, such as rebase. Those can lose work, so undo comes first. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
+<p>Budak lists pull requests but cannot review them yet; that comes next. After that come tools that rewrite history, such as rebase. Those can lose work, so undo comes first. The order is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
 </section>
 
 <section>
@@ -76,7 +82,7 @@
 <details><summary>Does it work without a GitHub or GitLab account?</summary>
 <p>Yes. The repository list and commit graph work with any Git repository. You need an account only for issues and requests.</p></details>
 <details><summary>Can Budak damage my repositories?</summary>
-<p>It is built not to. Budak never deletes your files or throws away changes, and never forces a push. It can change your last commit, but only while nobody else has it. If a merge runs into a conflict, Budak undoes it and leaves your work as it was.</p></details>
+<p>It is built not to. Budak never overwrites your files or throws away changes, not even ignored files such as <code>.env</code>, and never forces a push. A branch or stash you delete can be restored right away. It can change your last commit, but only while nobody else has it. If a merge runs into a conflict, Budak undoes it and leaves your work as it was.</p></details>
 <details><summary>Why does my system warn me when I open it?</summary>
 <p>The builds are not signed with a paid certificate yet. The <a href="{{link download}}">download page</a> explains how to open Budak on Windows and macOS.</p></details>
 </section>

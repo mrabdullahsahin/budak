@@ -29,6 +29,12 @@
 </section>
 
 <section class="wide">
+<h2>Dal değiştir, işin yarım kalmasın</h2>
+<p>Başka bir dala geç, istediğin commit'ten yeni dal aç ya da arkadaşının gönderdiği dalı al. Yarım işin yolu kapatıyorsa Budak onu stash'lemeyi önerir, döndüğünde geri getirirsin.</p>
+{{shot branches "Budak'ta warehouse-api dalları; dördü bu bilgisayarda, biri yalnızca sunucuda"}}
+</section>
+
+<section class="wide">
 <h2>Issue'lar için tarayıcı açma</h2>
 <p>Issue aç, yanıtla, kapat, yeniden aç. GitHub ve GitLab Budak'ta aynı görünür; iş projesinden kendi projene geçmek tek tık.</p>
 {{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
@@ -59,7 +65,7 @@
 
 <section>
 <h2>Henüz yapmadıkları</h2>
-<p>Budak henüz dal değiştiremez ve stash yapamaz; sırada bunlar var. Ardından incelemeler, sonra rebase gibi geçmişi düzenleyen araçlar gelecek. Onlar iş kaybettirebileceği için önce geri alma yapılacak. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
+<p>Budak pull request'leri listeler ama henüz inceletmez; sırada bu var. Ardından rebase gibi geçmişi düzenleyen araçlar gelecek. Onlar iş kaybettirebileceği için önce geri alma yapılacak. Sıralama <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
 </section>
 
 <section>
@@ -76,7 +82,7 @@
 <details><summary>GitHub veya GitLab hesabı olmadan çalışır mı?</summary>
 <p>Evet. Repo listesi ve commit graph her Git reposuyla çalışır. Hesap yalnızca issue ve istekler için gerekir.</p></details>
 <details><summary>Repolarıma zarar verebilir mi?</summary>
-<p>Vermeyecek şekilde yapıldı. Budak dosyalarını silmez, değişikliklerini atmaz, zorla push yapmaz. Son commit'ini değiştirebilir, ama yalnızca henüz kimsede yokken. Birleştirme çakışırsa geri alır ve işini olduğu gibi bırakır.</p></details>
+<p>Vermeyecek şekilde yapıldı. Budak dosyalarının üzerine yazmaz, değişikliklerini atmaz, <code>.env</code> gibi yok sayılan dosyalara bile dokunmaz, zorla push yapmaz. Sildiğin dalı veya stash'i hemen geri alabilirsin. Son commit'ini değiştirebilir, ama yalnızca henüz kimsede yokken. Birleştirme çakışırsa geri alır ve işini olduğu gibi bırakır.</p></details>
 <details><summary>Açarken sistemim neden uyarı veriyor?</summary>
 <p>Paketler henüz ücretli bir sertifikayla imzalı değil. Windows ve macOS'ta nasıl açacağın <a href="{{link download}}">indirme sayfasında</a> yazıyor.</p></details>
 </section>

@@ -63,7 +63,7 @@ function write(path, content) {
 }
 
 /** Pixel size of each screenshot. They are taken at double density. */
-const shots = { history: [2480, 1520], repos: [560, 752], graph: [1400, 744], issues: [1920, 652], changes: [1920, 800], account: [1076, 582] };
+const shots = { history: [2480, 1520], repos: [560, 752], graph: [1400, 744], issues: [1920, 652], changes: [1920, 800], branches: [1920, 800], account: [1076, 582] };
 
 function shot(lang, name, alt) {
   const hero = name === "history";

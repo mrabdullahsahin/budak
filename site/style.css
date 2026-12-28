@@ -210,8 +210,9 @@ footer p { color: var(--muted); max-width: 90ch; }
 }
 @media (max-width: 640px) {
   /* Shrunk to phone width the window would be unreadable, so show the part that matters. */
-  .shot.window img, .shot.issues img, .shot.changes img { aspect-ratio: 1; object-fit: cover; object-position: 38% 0; }
+  .shot.window img, .shot.issues img, .shot.changes img, .shot.branches img { aspect-ratio: 1; object-fit: cover; object-position: 38% 0; }
   .shot.issues img { object-position: 0 0; }
   .shot.changes img { object-position: 100% 0; }
+  .shot.branches img { object-position: 50% 0; }
   .shot.graph img { aspect-ratio: 4 / 3; object-fit: cover; object-position: 0 0; }
   tbody th { position: static; } .top nav { column-gap: 1.2rem; } }
