@@ -1,6 +1,6 @@
 # Budak
 
-[Website](https://mrabdullahsahin.github.io/budak/) · [Comparison with other clients](https://mrabdullahsahin.github.io/budak/compare/) · [Türkçe](README.tr.md)
+[Try it in your browser](https://mrabdullahsahin.github.io/budak/) · [Comparison with other clients](https://mrabdullahsahin.github.io/budak/compare/) · [Türkçe](README.tr.md)
 
 A free, source-available desktop client for all your repositories: commit graph, issues and pull requests in one place. Works with **GitHub**, **GitHub Enterprise**, **GitLab.com** and **GitLab on your own server**, on Windows, macOS and Linux.
 

@@ -19,4 +19,5 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - Code, comments and commit messages are in English. Commits follow Conventional Commits, without AI attribution or session lines.
 - Every dependency makes the build slower. Prefer a few lines of code, turn off default features, and compare `cargo tree` before and after.
 - After changing shipped dependencies, run `npm run notices` and commit the result.
+- The website has an English and a Turkish version of every page. Change both, and keep facts equal to the README. Its demo runs the real interface, so a new command needs an answer in `site/demo/main.ts`.
 - Work on `develop` or a branch from it, not on `main`. Do not push or tag unless asked.
