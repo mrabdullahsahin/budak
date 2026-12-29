@@ -15,6 +15,9 @@ export interface Config {
   accounts: Account[];
   language: string | null;
   checkUpdates: boolean;
+  /** Holds the notes about projects. */
+  notesFolder: string | null;
+  showProjects: boolean;
 }
 
 export interface Repo {
@@ -385,6 +388,67 @@ export interface Check {
   url: string | null;
 }
 
+export type Status = "active" | "waiting" | "maintenance" | "done";
+export type ProjectField = "status" | "next" | "repo";
+
+/** A Markdown file in the notes folder. What Git and the servers know is not in it. */
+export interface Project {
+  /** The file, relative to the notes folder. */
+  id: string;
+  name: string;
+  /** Sent back when something is saved, which fails if the file has changed since. */
+  version: string;
+  /** Null if it is empty or not known. */
+  status: Status | null;
+  next: string;
+  /** The name of a repository, after its parent folders if several have that name. */
+  repo: string;
+  url: string;
+  extraHours: number;
+  /** Fields that are written in a way Budak leaves alone. */
+  locked: ProjectField[];
+}
+
+export interface Board {
+  projects: Project[];
+  /** Files that could not be read. */
+  problems: { name: string; error: AppError }[];
+}
+
+export interface NoteText {
+  text: string;
+  version: string;
+}
+
+export interface Idea {
+  /** Names the idea, together with the version of the file. */
+  line: number;
+  date: string | null;
+  text: string;
+}
+
+export interface Ideas {
+  groups: { title: string; ideas: Idea[] }[];
+  /** Longer notes, one file each. */
+  notes: { id: string; name: string }[];
+  version: string;
+}
+
+export interface RemovedIdea {
+  line: number;
+  text: string;
+}
+
+/** Estimated from the user's own commits, so the real time is longer. */
+export interface Effort {
+  totalMinutes: number;
+  /** The last 30 days. */
+  recentMinutes: number;
+  days: number;
+  /** Many commits were made at once. */
+  bundled: boolean;
+}
+
 export interface AppError {
   kind: string;
   message: string;
@@ -523,4 +587,26 @@ export const api = {
     invoke<void>("set_pull_state", { link, number, open }),
   checks: (link: Link, sha: string) => invoke<Check[]>("list_checks", { link, sha }),
   recentChecks: (link: Link) => invoke<Record<string, CheckState>>("recent_checks", { link }),
+
+  /** Resolves to null if the dialog is closed without choosing. */
+  pickNotesFolder: () => invoke<Config | null>("pick_notes_folder"),
+  forgetNotesFolder: () => invoke<Config>("forget_notes_folder"),
+  setShowProjects: (enabled: boolean) => invoke<Config>("set_show_projects", { enabled }),
+  board: () => invoke<Board>("read_board"),
+  createProject: (name: string, repo: string | null, status: Status) =>
+    invoke<Project>("create_project", { name, repo, status }),
+  setProjectField: ({ id, version }: Project, field: ProjectField, value: string) =>
+    invoke<Project>("set_project_field", { id, version, field, value }),
+  readNote: (id: string) => invoke<NoteText>("read_note", { id }),
+  /** Resolves to the new version. */
+  saveNote: (id: string, version: string, text: string) => invoke<string>("save_note", { id, version, text }),
+  ideas: () => invoke<Ideas>("read_ideas"),
+  /** `today` as 2026-12-29. */
+  addIdea: (text: string, today: string) => invoke<Ideas>("add_idea", { text, today }),
+  removeIdea: (version: string, line: number) =>
+    invoke<{ ideas: Ideas; removed: RemovedIdea }>("remove_idea", { version, line }),
+  putBackIdea: (version: string, removed: RemovedIdea) => invoke<Ideas>("put_back_idea", { version, removed }),
+  ideaToProject: (version: string, line: number, name: string) =>
+    invoke<Project>("idea_to_project", { version, line, name }),
+  effort: (path: string) => invoke<Effort>("repo_effort", { path }),
 };

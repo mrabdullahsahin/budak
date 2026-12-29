@@ -6,6 +6,7 @@ mod branches;
 mod commands;
 mod config;
 mod conflict;
+mod effort;
 mod error;
 mod file;
 mod forge;
@@ -13,6 +14,7 @@ mod git;
 #[cfg(test)]
 mod hard_cases;
 mod history;
+mod notes;
 mod rebase;
 mod remote;
 mod request;
@@ -111,6 +113,20 @@ fn main() {
             commands::recent_checks,
             commands::open_items,
             commands::open_url,
+            commands::pick_notes_folder,
+            commands::forget_notes_folder,
+            commands::set_show_projects,
+            commands::read_board,
+            commands::create_project,
+            commands::set_project_field,
+            commands::read_note,
+            commands::save_note,
+            commands::read_ideas,
+            commands::add_idea,
+            commands::remove_idea,
+            commands::put_back_idea,
+            commands::idea_to_project,
+            commands::repo_effort,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Budak");

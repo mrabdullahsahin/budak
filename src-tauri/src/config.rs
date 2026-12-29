@@ -19,6 +19,10 @@ pub struct Config {
     pub language: Option<String>,
     /// Asks GitHub once a day whether a newer version is out.
     pub check_updates: bool,
+    /// Where the notes about projects are; see `notes`.
+    pub notes_folder: Option<String>,
+    /// For those who use Budak only for Git.
+    pub show_projects: bool,
 }
 
 impl Default for Config {
@@ -28,6 +32,8 @@ impl Default for Config {
             accounts: Vec::new(),
             language: None,
             check_updates: true,
+            notes_folder: None,
+            show_projects: true,
         }
     }
 }
@@ -79,5 +85,19 @@ mod tests {
         save(&path, &config).unwrap();
         save(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap().folders, ["/code"]);
+    }
+
+    #[test]
+    fn opens_files_of_older_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(
+            &path,
+            r#"{"folders":["/code"],"accounts":[],"language":"tr","checkUpdates":false}"#,
+        )
+        .unwrap();
+        let config = load(&path).unwrap();
+        assert_eq!((config.folders.len(), config.check_updates), (1, false));
+        assert_eq!((config.notes_folder, config.show_projects), (None, true));
     }
 }

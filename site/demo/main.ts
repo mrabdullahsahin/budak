@@ -1,6 +1,6 @@
 import type {
-  Area, Blame, Branch, Change, Check, CheckState, Config, Discarded, Edit, FileDiff, FileVersion, InboxItem, Issue, Link, Note,
-  NewPull, OwnCommit, PlanStep, Progress, Pull, PullDetail, RequestContent, RequestStart, Solution, Stash, Steps, Summary, UndoStep,
+  Area, Blame, Board, Branch, Change, Check, CheckState, Config, Discarded, Edit, Effort, FileDiff, Idea, Ideas, FileVersion, InboxItem, Issue, Link, Note,
+  NewPull, NoteText, OwnCommit, PlanStep, Progress, Project, ProjectField, Pull, PullDetail, RemovedIdea, RequestContent, RequestStart, Solution, Stash, Status, Steps, Summary, UndoStep,
 } from "../../src/api";
 import repos from "./repos.json";
 
@@ -15,6 +15,8 @@ const config: Config = {
     { id: "gitlab", kind: "gitlab", baseUrl: GITLAB, login: "you" },
   ],
   checkUpdates: false,
+  notesFolder: null,
+  showProjects: true,
   language: new URLSearchParams(location.search).get("lang") ?? "en",
 };
 
@@ -320,6 +322,49 @@ const ownCommits = (r: DemoRepo) => {
     c = r.commits.find((x) => x.sha === parent);
   }
   return own;
+};
+
+/** The notes folder. A version is just a number that grows. */
+type DemoNote = Project & { text: string };
+let noteVersion = 1;
+const newVersion = () => String(++noteVersion);
+const newProject = (name: string, status: Status, repo = "", next = "", text = "", more: Partial<Project> = {}): DemoNote => ({
+  id: `Projects/${name}.md`, name, version: newVersion(), status, repo, next, url: "", extraHours: 0, locked: [],
+  text: `# ${name}\n${text && `\n${text}\n`}`, ...more,
+});
+const projects: DemoNote[] = [
+  newProject("Warehouse", "active", "warehouse-api", "Publish the January release",
+    "Stock levels for small shops.\n\n- [x] Low stock warning\n- [ ] Barcode scanner\n\n> Ask Elif about the invoice totals.",
+    { url: "https://example.com", extraHours: 20 }),
+  newProject("Newsletter", "waiting", "", "Collect ten topics", "No code yet, only an idea and a name."),
+];
+const ideaNotes: { id: string; name: string; version: string; text: string }[] = [
+  { id: "Ideas/Reading list.md", name: "Reading list", version: "1", text: "# Reading list\n\nA page that shows what I read, one line each.\n" },
+];
+/** Each idea keeps its number, which is enough here to name it. */
+const ideas = { version: "1", groups: [
+  { title: "New", ideas: [{ line: 1, date: "2026-12-20", text: "Shopping list that sorts itself by shop" }] },
+  { title: "Older", ideas: [{ line: 2, date: null, text: "Map of public water taps" }, { line: 3, date: null, text: "Dark theme for the blog" }] },
+] as Ideas["groups"] };
+let removedIdea: { idea: Idea; group: string } | undefined;
+const showProject = ({ text: _, ...p }: DemoNote): Project => p;
+const showIdeas = (): Ideas => ({
+  version: ideas.version, groups: ideas.groups.filter((g) => g.ideas.length), notes: ideaNotes.map(({ id, name }) => ({ id, name })),
+});
+const noteOf = (id: unknown) => [...projects, ...ideaNotes].find((n) => n.id === id);
+const takeIdea = (line: unknown) => {
+  const group = ideas.groups.find((g) => g.ideas.some((i) => i.line === line))!;
+  const at = group.ideas.findIndex((i) => i.line === line);
+  const [idea] = group.ideas.splice(at, 1);
+  ideas.version = newVersion();
+  removedIdea = { idea: idea!, group: group.title };
+  return idea!;
+};
+const addProject = (project: DemoNote) => {
+  if (/[/\\:*?"<>|]|^[. ]|[. ]$|^$/.test(project.name)) return fail("fileName", project.name);
+  if (projects.some((p) => p.name.toLowerCase() === project.name.toLowerCase())) return fail("fileExists", project.name);
+  projects.push(project);
+  return showProject(project);
 };
 
 const commands: Record<string, (args: Args) => unknown> = {
@@ -763,6 +808,53 @@ const commands: Record<string, (args: Args) => unknown> = {
   recent_checks: (a) => {
     const r = repos.find((x) => x.project === projectOf(a))!;
     return Object.fromEntries(r.commits.slice(r.ahead).map((c) => [c.sha, checkOf(c.sha)]));
+  },
+
+  pick_notes_folder: () => ({ ...Object.assign(config, { notesFolder: "~/notes" }) }),
+  forget_notes_folder: () => ({ ...Object.assign(config, { notesFolder: null }) }),
+  set_show_projects: (a) => ({ ...Object.assign(config, { showProjects: a.enabled }) }),
+  read_board: (): Board => ({ projects: projects.map(showProject).sort((a, b) => a.name.localeCompare(b.name)), problems: [] }),
+  create_project: (a) => addProject(newProject(String(a.name), a.status as Status, String(a.repo ?? ""))),
+  set_project_field: (a) => {
+    const project = projects.find((p) => p.id === a.id);
+    if (project?.version !== a.version) return fail("outdated");
+    return showProject(Object.assign(project!, { [a.field as ProjectField]: a.value, version: newVersion() }));
+  },
+  read_note: (a): NoteText | Promise<never> => {
+    const note = noteOf(a.id);
+    return note ? { text: note.text, version: note.version } : fail("fileGone", String(a.id));
+  },
+  save_note: (a) => {
+    const note = noteOf(a.id);
+    if (note?.version !== a.version) return fail("outdated");
+    return Object.assign(note!, { text: String(a.text), version: newVersion() }).version;
+  },
+  read_ideas: () => showIdeas(),
+  add_idea: (a) => {
+    ideas.version = newVersion();
+    ideas.groups[0]!.ideas.push({ line: noteVersion, date: String(a.today), text: String(a.text) });
+    return showIdeas();
+  },
+  remove_idea: (a) => {
+    if (a.version !== ideas.version) return fail("outdated");
+    const idea = takeIdea(a.line);
+    return { ideas: showIdeas(), removed: { line: idea.line, text: idea.text } satisfies RemovedIdea };
+  },
+  put_back_idea: () => {
+    ideas.groups.find((g) => g.title === removedIdea!.group)!.ideas.unshift(removedIdea!.idea);
+    ideas.version = newVersion();
+    return showIdeas();
+  },
+  idea_to_project: (a) => {
+    if (a.version !== ideas.version) return fail("outdated");
+    const { text } = ideas.groups.flatMap((g) => g.ideas).find((i) => i.line === a.line)!;
+    const made = addProject(newProject(String(a.name), "waiting", "", "", text === a.name ? "" : text));
+    if (!(made instanceof Promise)) takeIdea(a.line);
+    return made;
+  },
+  repo_effort: (a): Effort => {
+    const count = repo(a.path).commits.length;
+    return { totalMinutes: count * 340, recentMinutes: count * 95, days: count * 2, bundled: count < 4 };
   },
 };
 

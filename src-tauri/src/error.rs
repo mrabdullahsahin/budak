@@ -53,6 +53,15 @@ pub enum Kind {
     Refused,
     /// The request got new commits after it was opened here.
     HeadMoved,
+    /// A file or folder with notes is no longer there.
+    FileGone,
+    FileExists,
+    /// Not every system can store a file with this name.
+    FileName,
+    /// The file is not UTF-8.
+    NotText,
+    /// The value is written in a way that is not changed here.
+    NotEditable,
     Unauthorized,
     Forbidden,
     NotFound,

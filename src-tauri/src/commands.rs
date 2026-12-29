@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,7 @@ use crate::{
     branches::{self, Branch, Deleted},
     config::{self, Account, Config, ConfigLock},
     conflict::{self, Conflict, Solution},
+    effort::{self, Effort},
     error::{AppError, Kind, Result},
     file,
     forge::{
@@ -21,6 +23,7 @@ use crate::{
     },
     git::{self, SearchIn},
     history::{self, Outcome, Progress},
+    notes::{self, Board, Ideas, NoteText, Project, Removal, Removed},
     rebase::{self, OwnCommit, Plan},
     remote::{self, Remote},
     request, secrets,
@@ -58,8 +61,7 @@ pub fn get_config(app: AppHandle) -> Result<Config> {
 }
 
 /// Returns `None` if the user closes the dialog without choosing.
-#[tauri::command]
-pub async fn pick_folder(app: AppHandle, lock: State<'_, ConfigLock>) -> Result<Option<Config>> {
+async fn ask_for_folder(app: &AppHandle) -> Result<Option<String>> {
     let other = |e: String| AppError::new(Kind::Other, e);
     let (send, receive) = std::sync::mpsc::channel();
     // macOS and GTK only allow dialogs to be created on the main thread.
@@ -71,10 +73,14 @@ pub async fn pick_folder(app: AppHandle, lock: State<'_, ConfigLock>) -> Result<
     })
     .map_err(|e| other(e.to_string()))?;
     let chosen = blocking(move || receive.recv().map_err(|e| other(e.to_string()))).await?;
-    let Some(folder) = chosen else {
+    Ok(chosen.map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle, lock: State<'_, ConfigLock>) -> Result<Option<Config>> {
+    let Some(path) = ask_for_folder(&app).await? else {
         return Ok(None);
     };
-    let path = folder.path().to_string_lossy().into_owned();
     edit_config(&app, &lock, |c| {
         if !c.folders.contains(&path) {
             c.folders.push(path);
@@ -735,4 +741,111 @@ pub fn open_url(url: String) -> Result<()> {
         return Err(AppError::new(Kind::Invalid, "not a web address"));
     }
     Ok(open::that_detached(url.as_str())?)
+}
+
+#[tauri::command]
+pub async fn pick_notes_folder(app: AppHandle, lock: State<'_, ConfigLock>) -> Result<Option<Config>> {
+    let Some(path) = ask_for_folder(&app).await? else {
+        return Ok(None);
+    };
+    edit_config(&app, &lock, |c| c.notes_folder = Some(path)).map(Some)
+}
+
+/// The files stay where they are.
+#[tauri::command]
+pub fn forget_notes_folder(app: AppHandle, lock: State<ConfigLock>) -> Result<Config> {
+    edit_config(&app, &lock, |c| c.notes_folder = None)
+}
+
+#[tauri::command]
+pub fn set_show_projects(app: AppHandle, lock: State<ConfigLock>, enabled: bool) -> Result<Config> {
+    edit_config(&app, &lock, |c| c.show_projects = enabled)
+}
+
+/// Runs something in the notes folder.
+async fn in_notes<T: Send + 'static>(
+    app: AppHandle,
+    run: impl FnOnce(&Path) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let folder = get_config(app)?.notes_folder;
+    let folder = folder.ok_or_else(|| AppError::new(Kind::Invalid, "no notes folder"))?;
+    blocking(move || run(Path::new(&folder))).await
+}
+
+#[tauri::command]
+pub async fn read_board(app: AppHandle) -> Result<Board> {
+    in_notes(app, notes::board).await
+}
+
+#[tauri::command]
+pub async fn create_project(
+    app: AppHandle,
+    name: String,
+    repo: Option<String>,
+    status: notes::Status,
+) -> Result<Project> {
+    in_notes(app, move |root| {
+        notes::create_project(root, &name, repo.as_deref(), status)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_project_field(
+    app: AppHandle,
+    id: String,
+    version: String,
+    field: notes::Field,
+    value: String,
+) -> Result<Project> {
+    in_notes(app, move |root| {
+        notes::set_project_field(root, &id, &version, field, &value)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn read_note(app: AppHandle, id: String) -> Result<NoteText> {
+    in_notes(app, move |root| notes::read_note(root, &id)).await
+}
+
+/// Returns the new version.
+#[tauri::command]
+pub async fn save_note(app: AppHandle, id: String, version: String, text: String) -> Result<String> {
+    in_notes(app, move |root| notes::save_note(root, &id, &version, &text)).await
+}
+
+#[tauri::command]
+pub async fn read_ideas(app: AppHandle) -> Result<Ideas> {
+    in_notes(app, notes::ideas).await
+}
+
+#[tauri::command]
+pub async fn add_idea(app: AppHandle, text: String, today: String) -> Result<Ideas> {
+    in_notes(app, move |root| notes::add_idea(root, &text, &today)).await
+}
+
+#[tauri::command]
+pub async fn remove_idea(app: AppHandle, version: String, line: usize) -> Result<Removal> {
+    in_notes(app, move |root| notes::remove_idea(root, &version, line)).await
+}
+
+#[tauri::command]
+pub async fn put_back_idea(app: AppHandle, version: String, removed: Removed) -> Result<Ideas> {
+    in_notes(app, move |root| notes::put_back_idea(root, &version, &removed)).await
+}
+
+#[tauri::command]
+pub async fn idea_to_project(app: AppHandle, version: String, line: usize, name: String) -> Result<Project> {
+    in_notes(app, move |root| {
+        notes::idea_to_project(root, &version, line, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn repo_effort(app: AppHandle, path: String) -> Result<Effort> {
+    let logins: Vec<String> = get_config(app)?.accounts.into_iter().map(|a| a.login).collect();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    blocking(move || effort::effort(Path::new(&path), &logins, now.as_secs() as i64)).await
 }
