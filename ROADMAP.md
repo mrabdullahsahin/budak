@@ -31,7 +31,7 @@ Order matters more than dates. Each step should be usable on its own.
 - [x] Rendered Markdown
 - [x] CI status on commits and requests
 
-## 0.4: History editing (current)
+## 0.4: History editing
 
 These can lose work, so undo came first.
 
@@ -42,15 +42,34 @@ These can lose work, so undo came first.
 - [x] Interactive rebase, with drag and drop
 - [x] File history and blame
 
+## 0.5: From branch to merge (current)
+
+- [ ] Open pull and merge requests, also as a draft
+- [ ] Switch to the branch of a request to try it, also from a fork
+
+## 0.5.1: Everyday gaps
+
+- [ ] Clone a repository
+- [ ] Create and push tags
+- [ ] Fetch in the background, which can be turned off
+
+## 0.6: Large repositories
+
+- [ ] Worktrees
+- [ ] Submodules
+- [ ] Git LFS
+
+## 0.7: Easy to trust
+
+- [ ] Automatic updates
+- [ ] Signed builds for Windows and macOS
+
 ## Later
 
+- [ ] Requests from a fork to the original project
 - [ ] Split a commit
-- [ ] Git LFS, submodules and worktrees
-- [ ] Git Flow
-- [ ] Git notes
-- [ ] Bitbucket, Azure DevOps and Gitea
-- [ ] Automatic updates
 - [ ] Commit signature display
+- [ ] Gitea, then Bitbucket and Azure DevOps if people ask for them
 
 ## 1.0: Reliable for everyone
 
@@ -58,4 +77,3 @@ There is no date for this one, only conditions:
 
 - [ ] A month of daily work without opening another Git app
 - [ ] No open bug that can lose work
-- [ ] Signed builds for Windows and macOS
