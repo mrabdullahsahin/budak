@@ -13,7 +13,7 @@ const repo = "https://github.com/mrabdullahsahin/budak";
 const { version } = JSON.parse(readFileSync(join(root, "../package.json"), "utf8"));
 /** The latest published version as `{ tag, files: [{ name, size }] }`, or null before the first one. */
 const release = process.env.RELEASE ? JSON.parse(process.env.RELEASE) : null;
-const updated = "2026-12-28";
+const updated = "2026-12-29";
 
 const text = {
   en: {

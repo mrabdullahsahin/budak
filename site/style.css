@@ -143,10 +143,10 @@ section.name::before { top: calc(var(--gap) * 0.8 + var(--step-3) * 0.54 - 8.5px
 @keyframes speak { to { background-size: 3px 90%, 3px 45%, 3px 100%; } }
 
 .table { margin-top: 2rem; overflow-x: auto; border-block: 1px solid var(--line); }
-table { border-collapse: collapse; width: 100%; min-width: 880px; font-size: 0.97rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 880px; font-size: 0.97rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.8rem 0.9rem; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
 thead th, thead td { border-top: 0; white-space: nowrap; }
-tbody th { width: 19%; font-weight: 600; position: sticky; left: 0; background: var(--surface); }
+tbody th { width: 19%; font-weight: 600; position: sticky; left: 0; z-index: 1; background: var(--surface); }
 th:nth-child(2), td:nth-child(2) { background: var(--raised); }
 tr td:nth-child(2):not(.part) { white-space: nowrap; }
 td.yes, td.no { position: relative; padding-left: 2.1rem; }
@@ -154,6 +154,13 @@ td.yes::before, td.no::before { content: ""; position: absolute; left: 0.8rem; t
 .yes { --mark: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M2 7.5l3.5 3.5L12 3.5" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'); color: var(--accent); font-weight: 600; }
 .no { --mark: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M3 7h8" stroke="black" stroke-width="2.2" stroke-linecap="round"/></svg>'); }
 .part { color: var(--warn); }
+/* The long table keeps the product names and the feature column in view. Where it does not fit, it scrolls inside its own box. */
+.compare .table { max-height: 85vh; max-height: 85dvh; overflow: auto; }
+.compare thead > tr > * { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px var(--line); }
+.compare thead th:nth-child(2) { background: var(--raised); }
+.compare thead td:first-child { left: 0; z-index: 3; }
+.compare tbody tr:first-child > * { border-top: 0; }
+@media (min-width: 1100px) { .compare .table { max-height: none; overflow: visible; } }
 .no, .unknown { color: var(--muted); }
 
 details { max-width: 68ch; border-top: 1px solid var(--line); }
@@ -217,4 +224,6 @@ footer p { color: var(--muted); max-width: 90ch; }
   .shot.conflict img { object-position: 100% 0; }
   .shot.branches img { object-position: 50% 0; }
   .shot.graph img { aspect-ratio: 4 / 3; object-fit: cover; object-position: 0 0; }
-  tbody th { position: static; } .top nav { column-gap: 1.2rem; } }
+  main:not(.compare) tbody th { position: static; }
+  .compare tbody th { min-width: 8rem; max-width: 8rem; overflow-wrap: break-word; }
+  .top nav { column-gap: 1.2rem; } }
