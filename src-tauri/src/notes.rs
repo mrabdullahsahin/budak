@@ -6,7 +6,7 @@
 //! the folder; `resolve` makes sure that they are in it.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, OpenOptions},
     hash::{DefaultHasher, Hash, Hasher},
     io::Write,
@@ -849,6 +849,42 @@ pub fn save_note(root: &Path, id: &str, version: &str, body: &str) -> Result<Str
     Ok(version_of(&new))
 }
 
+/// What was typed and is not saved yet.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Draft {
+    version: String,
+    text: Option<String>,
+    next: Option<String>,
+}
+
+type Drafts = BTreeMap<(PathBuf, String), Draft>;
+static DRAFTS: Mutex<Drafts> = Mutex::new(BTreeMap::new());
+
+/// Remembers a draft in case the app is closed before the interface saves it.
+pub fn hold(root: &Path, id: String, draft: Option<Draft>) {
+    let mut drafts = DRAFTS.lock().unwrap_or_else(|e| e.into_inner());
+    let key = (root.to_owned(), id);
+    match draft {
+        Some(draft) => drafts.insert(key, draft),
+        None => drafts.remove(&key),
+    };
+}
+
+/// When the app closes. The interface keeps what cannot be saved for the next start.
+pub fn save_drafts() {
+    let drafts = std::mem::take(&mut *DRAFTS.lock().unwrap_or_else(|e| e.into_inner()));
+    for ((root, id), mut draft) in drafts {
+        if let Some(next) = draft.next {
+            if let Ok(p) = set_project_field(&root, &id, &draft.version, Field::Next, next.trim()) {
+                draft.version = p.version;
+            }
+        }
+        if let Some(text) = draft.text {
+            let _ = save_note(&root, &id, &draft.version, &text);
+        }
+    }
+}
+
 // ---- Ideas
 
 #[derive(Debug, Serialize)]
@@ -1508,6 +1544,42 @@ mod tests {
             let note = read_note(dir.path(), "Projects/A.md").unwrap();
             assert_eq!((note.text.as_str(), note.version), (typed, version));
         }
+    }
+
+    #[test]
+    fn saves_what_was_typed_when_the_app_closes() {
+        let before = "---\nnext: a\n---\nold\n";
+        let dir = notes(&[
+            ("Projects/A.md", before),
+            ("Projects/B.md", before),
+            ("Projects/C.md", before),
+        ]);
+        let version = version_of(before);
+        let draft = |version: &str, text: &str| Draft {
+            version: version.into(),
+            text: Some(text.into()),
+            next: Some("b ".into()),
+        };
+        hold(
+            dir.path(),
+            "Projects/A.md".into(),
+            Some(draft(&version, "typed\n")),
+        );
+        hold(
+            dir.path(),
+            "Projects/B.md".into(),
+            Some(draft("older", "typed\n")),
+        );
+        hold(
+            dir.path(),
+            "Projects/C.md".into(),
+            Some(draft(&version, "typed\n")),
+        );
+        hold(dir.path(), "Projects/C.md".into(), None);
+        save_drafts();
+        assert_eq!(read(&dir, "Projects/A.md"), "---\nnext: b\n---\ntyped\n");
+        assert_eq!(read(&dir, "Projects/B.md"), before);
+        assert_eq!(read(&dir, "Projects/C.md"), before);
     }
 
     #[test]

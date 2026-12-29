@@ -121,6 +121,7 @@ fn main() {
             commands::set_project_field,
             commands::read_note,
             commands::save_note,
+            commands::hold_note,
             commands::read_ideas,
             commands::add_idea,
             commands::remove_idea,
@@ -128,6 +129,12 @@ fn main() {
             commands::idea_to_project,
             commands::repo_effort,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Budak");
+        .build(tauri::generate_context!())
+        .expect("error while running Budak")
+        .run(|_, event| {
+            // Also when the app is quit from the macOS menu, which does not ask the windows.
+            if let tauri::RunEvent::Exit = event {
+                notes::save_drafts();
+            }
+        });
 }

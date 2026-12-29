@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AppError, asError, type Board, type Config, type Entry, isSummary, type Project, type Repo, type Status } from "./api";
-import { ago, type Key, useText } from "./i18n";
+import { ago, useText } from "./i18n";
 import { fileName, matching, repoValue } from "./match";
+import { ProjectPage, STATUS } from "./Project";
 import { Counts, ErrorNote, Menu } from "./ui";
 
-const STATUS: Record<Status, Key> = { active: "active", waiting: "waiting", maintenance: "maintenance", done: "finished" };
 const COLUMNS = Object.keys(STATUS) as Status[];
 /** More than this at once is a sign that nothing gets finished. */
 const MANY = 3;
@@ -18,6 +18,7 @@ interface Props {
   version: number;
   onConfig: (config: Config) => void;
   onOpenRepo: (path: string) => void;
+  onConnect: (host: string) => void;
 }
 
 /** What all projects are about and what comes next, from the files in the notes folder. */
@@ -43,12 +44,13 @@ export function Projects(props: Props) {
   );
 }
 
-function BoardView({ repos, entries, version, onOpenRepo }: Props) {
+function BoardView({ config, repos, entries, version, onOpenRepo, onConnect }: Props) {
   const { t } = useText();
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [failed, setFailed] = useState<AppError | null>(null);
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
 
   const run = useRef(0);
   /** Projects that are being written. What was read before that is out of date. */
@@ -91,6 +93,31 @@ function BoardView({ repos, entries, version, onOpenRepo }: Props) {
     return isSummary(entry) ? (entry.lastCommitAt ?? 0) : 0;
   };
 
+  // If the file disappears, the page stays, because what was typed may only be there.
+  const last = useRef<Project | null>(null);
+  last.current = board?.projects.find((p) => p.id === open) ?? last.current;
+  const shown = open !== null && last.current?.id === open ? last.current : null;
+  if (shown) {
+    return (
+      <ProjectPage
+        key={shown.id}
+        folder={config.notesFolder!}
+        project={shown}
+        repos={repos}
+        entries={entries}
+        version={version}
+        onProject={(p) => {
+          run.current++; // what is being read right now is older
+          put(p);
+        }}
+        // Saving a note changes the version, which the board needs to know.
+        onBack={() => void load().then(() => setOpen(null))}
+        onOpenRepo={onOpenRepo}
+        onConnect={onConnect}
+      />
+    );
+  }
+
   return (
     <div className="pane">
       <div className="bar">
@@ -110,6 +137,7 @@ function BoardView({ repos, entries, version, onOpenRepo }: Props) {
           repos={repos ?? []}
           entries={entries}
           onMove={(p, s) => void move(p, s)}
+          onOpen={setOpen}
           onOpenRepo={onOpenRepo}
         />
       )}
@@ -122,6 +150,7 @@ interface ColumnsProps {
   repos: Repo[];
   entries: Record<string, Entry>;
   onMove: (project: Project, status: Status) => void;
+  onOpen: (id: string) => void;
   onOpenRepo: (path: string) => void;
 }
 
@@ -132,7 +161,7 @@ interface Drag {
   over: Status | null;
 }
 
-function Columns({ projects, repos, entries, onMove, onOpenRepo }: ColumnsProps) {
+function Columns({ projects, repos, entries, onMove, onOpen, onOpenRepo }: ColumnsProps) {
   const { t } = useText();
   const [showDone, setShowDone] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -144,7 +173,7 @@ function Columns({ projects, repos, entries, onMove, onOpenRepo }: ColumnsProps)
     if (moved.current === null || !box.current) return;
     const cards = [...box.current.querySelectorAll<HTMLElement>(".card")];
     const card = cards.find((c) => c.dataset.id === moved.current);
-    (card?.querySelector("button") ?? box.current.querySelector<HTMLElement>(".column-toggle"))?.focus();
+    (card?.querySelector<HTMLElement>(".menu button") ?? box.current.querySelector<HTMLElement>(".column-toggle"))?.focus();
     moved.current = null;
   }, [projects]);
 
@@ -159,7 +188,10 @@ function Columns({ projects, repos, entries, onMove, onOpenRepo }: ColumnsProps)
     });
     setDrag({ ...drag, by, over: (over?.dataset.status as Status | undefined) ?? null });
   };
+  /** The browser reports a click after a drag, which must not open the project. */
+  const wasDrag = useRef(false);
   const drop = () => {
+    wasDrag.current = !!drag?.by;
     if (drag?.by && drag.over) onMove(drag.project, drag.over);
     setDrag(null);
   };
@@ -192,7 +224,11 @@ function Columns({ projects, repos, entries, onMove, onOpenRepo }: ColumnsProps)
       repos={repos}
       entries={entries}
       by={drag?.project.id === project.id ? drag.by : null}
-      onPress={(e) => setDrag({ project, from: { x: e.clientX, y: e.clientY }, by: null, over: null })}
+      onOpen={() => !wasDrag.current && onOpen(project.id)}
+      onPress={(e) => {
+        wasDrag.current = false;
+        setDrag({ project, from: { x: e.clientX, y: e.clientY }, by: null, over: null });
+      }}
       onStatus={(status) => {
         moved.current = project.id;
         onMove(project, status);
@@ -248,12 +284,13 @@ interface CardProps {
   entries: Record<string, Entry>;
   /** How far it was dragged. */
   by: { x: number; y: number } | null;
+  onOpen: () => void;
   onPress: (e: React.PointerEvent) => void;
   onStatus: (status: Status) => void;
   onOpenRepo: (path: string) => void;
 }
 
-function Card({ project, repos, entries, by, onPress, onStatus, onOpenRepo }: CardProps) {
+function Card({ project, repos, entries, by, onOpen, onPress, onStatus, onOpenRepo }: CardProps) {
   const { t, language } = useText();
   const found = matching(project.repo, repos);
   const repo = found.length === 1 ? found[0]! : null;
@@ -268,7 +305,9 @@ function Card({ project, repos, entries, by, onPress, onStatus, onOpenRepo }: Ca
       }}
     >
       <div className="card-head">
-        <strong>{project.name}</strong>
+        <button className="card-name" onClick={onOpen}>
+          {project.name}
+        </button>
         <Menu label={`${t("changeStatus")}: ${project.name}`}>
           {COLUMNS.filter((s) => s !== project.status).map((s) => (
             <button key={s} onClick={() => onStatus(s)}>

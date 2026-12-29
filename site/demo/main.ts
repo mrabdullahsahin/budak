@@ -829,6 +829,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (note?.version !== a.version) return fail("outdated");
     return Object.assign(note!, { text: String(a.text), version: newVersion() }).version;
   },
+  hold_note: () => null,
   read_ideas: () => showIdeas(),
   add_idea: (a) => {
     ideas.version = newVersion();

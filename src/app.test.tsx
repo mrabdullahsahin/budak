@@ -1507,7 +1507,7 @@ test("requests can be made and tried in Turkish", async () => {
 
 const cards = (column: string) => {
   const found = all(".column").find((c) => c.getAttribute("aria-label") === column);
-  return [...(found?.querySelectorAll(".card strong") ?? [])].map((e) => e.textContent);
+  return [...(found?.querySelectorAll(".card-name") ?? [])].map((e) => e.textContent);
 };
 const board = () => ["Active", "Waiting", "Maintenance", "Done"].map(cards);
 async function openBoard() {
@@ -1667,5 +1667,199 @@ test("projects work in Turkish", async () => {
   await click("Taşı: Bakımda");
   expect(cards("Bakımda")).toEqual(["Warehouse"]);
   await click("Proje ekle");
+  expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
+});
+
+async function openProject(name = "Warehouse", language = "en") {
+  await open("warehouse-api", language);
+  await click(language === "en" ? "Projects" : "Projeler", ".inbox-button");
+  await click(language === "en" ? "Choose folder" : "Klasör seç");
+  await click(name, ".card-name");
+}
+const NOTE = ".note-editor textarea";
+const noteText = () => document.querySelector<HTMLTextAreaElement>(NOTE)!.value;
+const leave = (selector: string) =>
+  act(async () => void document.querySelector(selector)!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+const facts = () => Object.fromEntries(all(".facts > div").map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
+
+test("a project page shows the note and what the repository says", async () => {
+  await open();
+  await click("Projects", ".inbox-button");
+  const calls = intercept(() => undefined);
+  await click("Choose folder");
+  expect([...calls("open_items"), ...calls("recent_checks"), ...calls("repo_effort")], "the board asks no server").toEqual([]);
+  await click("Warehouse", ".card-name");
+  expect(shown(".markdown li")).toHaveLength(2);
+  expect(facts()).toMatchObject({ Branch: "main", "Files not committed": "2", "Commits not pushed": "1" });
+  expect(facts()["Total time"]).toMatch(/^at least ~\d+ h$/);
+  expect(facts()["Last commit"]).toContain("load stock in batches");
+  expect(all(".project .rows li")).toHaveLength(10);
+  const asked = calls("open_items").length;
+  await refocus();
+  expect(calls("open_items"), "coming back does not ask again").toHaveLength(asked);
+
+  await click("Export reports", ".project .rows button");
+  await click("Back");
+  await selectValue(".project-head select", "maintenance");
+  await wait();
+  await click("Back");
+  expect(cards("Maintenance")).toEqual(["Warehouse"]);
+  // The board knows the new version of the file.
+  await click("Change status: Warehouse");
+  await click("Move to Done");
+  expect(all(".error")).toHaveLength(0);
+});
+
+test("a note and the next step save themselves", async () => {
+  await openProject();
+  const calls = intercept(() => undefined);
+  await click("Write", ".segmented button");
+  await type(NOTE, "# New");
+  await type(NOTE, "# New text");
+  expect(shown("[role=status]")[0]).toBe("Saving…");
+  expect(calls("hold_note").at(-1)).toMatchObject({ draft: { text: "# New text" } });
+  expect(calls("save_note")).toHaveLength(0);
+  await wait(1100);
+  expect(calls("save_note").map((c) => c.text)).toEqual(["# New text"]);
+  expect(calls("hold_note").at(-1)).toMatchObject({ draft: null });
+  expect(shown("[role=status]")[0]).toBe("Saved");
+
+  await type(NOTE, "left the field");
+  await leave(NOTE);
+  await wait();
+  await type(".next-step input", "Call Elif: today");
+  await type(NOTE, "left the page");
+  await click("Back");
+  expect(calls("save_note").map((c) => c.text)).toEqual(["# New text", "left the field", "left the page"]);
+  expect(find("Warehouse", ".card").textContent).toContain("Call Elif: today");
+  await click("Warehouse", ".card-name");
+  expect(shown(".markdown")).toEqual(["left the page"]);
+
+  await click("Write", ".segmented button");
+  await type(NOTE, "went elsewhere");
+  await click("storefront", ".repo");
+  expect(calls("save_note").at(-1)).toMatchObject({ text: "went elsewhere" });
+  expect(Object.keys(localStorage).filter((k) => k.startsWith("note:"))).toEqual([]);
+});
+
+test("a change from elsewhere never replaces what was typed", async () => {
+  await openProject();
+  const disk = { text: "from elsewhere", version: "x1" };
+  const saved: unknown[] = [];
+  let version = 1;
+  intercept((name, a) => {
+    if (name === "read_note") return { ...disk };
+    if (name !== "save_note") return undefined;
+    if (a.version !== disk.version) return refuse("outdated");
+    saved.push(a.text);
+    Object.assign(disk, { text: a.text, version: `x${++version}` });
+    return disk.version;
+  });
+  // Nothing was typed, so the new text is simply shown.
+  await refocus();
+  expect(shown(".markdown")).toEqual(["from elsewhere"]);
+
+  await click("Write", ".segmented button");
+  await type(NOTE, "mine");
+  Object.assign(disk, { text: "theirs", version: "y" });
+  await wait(1100);
+  expect(shown(".note p")[0]).toContain("changed elsewhere");
+  expect(noteText()).toBe("mine");
+  await type(NOTE, "mine and more");
+  await wait(1100);
+  await refocus();
+  expect(saved).toEqual([]);
+  await click("Save mine");
+  expect(saved).toEqual(["mine and more"]);
+  expect(all(".note")).toHaveLength(0);
+
+  await type(NOTE, "mine again");
+  Object.assign(disk, { text: "theirs again", version: "z" });
+  await refocus();
+  await click("Take the version on disk");
+  expect(noteText()).toBe("theirs again");
+
+  // Only the fields above the note changed: that is no conflict.
+  await type(NOTE, "third");
+  disk.version = "fields";
+  await wait(1100);
+  expect(saved).toEqual(["mine and more", "third"]);
+  expect(all(".note, .error")).toHaveLength(0);
+});
+
+test("text that could not be saved is there at the next start", async () => {
+  await openProject();
+  intercept((name) => (name === "save_note" ? refuse("other", "disk full") : undefined));
+  await click("Write", ".segmented button");
+  await type(NOTE, "precious");
+  await leave(NOTE);
+  await wait();
+  expect(shown(".error code")).toEqual(["disk full"]);
+  expect(shown("[role=status]")[0]).toBe("Not saved");
+  await click("Back");
+  await click("Warehouse", ".card-name");
+  expect(shown(".markdown")).toEqual(["precious"]);
+
+  const kept = localStorage.getItem("note:~/notes:Projects/Warehouse.md")!;
+  document.body.innerHTML = '<div id="root"></div>';
+  vi.resetModules();
+  // Another program has written since.
+  localStorage.setItem("note:~/notes:Projects/Warehouse.md", JSON.stringify({ ...JSON.parse(kept), version: "older" }));
+  await openProject();
+  expect(noteText()).toBe("precious");
+  await click("Save mine");
+  await click("Read", ".segmented button");
+  expect(shown(".markdown")).toEqual(["precious"]);
+});
+
+test("a next step that was also changed elsewhere is not replaced silently", async () => {
+  await openProject();
+  const tried: unknown[] = [];
+  let refused = true;
+  intercept((name, a) => {
+    if (name === "set_project_field") {
+      tried.push(a.value);
+      return refused ? refuse("outdated") : undefined;
+    }
+    if (name !== "read_board") return undefined;
+    const project = { id: "Projects/Warehouse.md", name: "Warehouse", version: "2", status: "active", repo: "", url: "", extraHours: 0, locked: [] };
+    return { projects: [{ ...project, next: "Theirs" }], problems: [] };
+  });
+  await type(".next-step input", "Mine");
+  await leave(".next-step input");
+  await wait();
+  await leave(".next-step input");
+  await wait();
+  expect(tried).toEqual(["Mine"]);
+  expect(document.querySelector<HTMLInputElement>(".next-step input")!.value).toBe("Mine");
+  refused = false;
+  await click("Try again", ".error button");
+  expect(tried).toEqual(["Mine", "Mine"]);
+});
+
+test("a project without a clear repository asks which one it is, and the server may fail", async () => {
+  await openProject("Newsletter");
+  expect(shown(".project .quiet")).toContain("This project has no repository.");
+  const calls = intercept((name) => (name === "open_items" ? refuse("network", "no route") : undefined));
+  await selectValue(".project .framed", "storefront");
+  await wait();
+  expect(calls("set_project_field")).toMatchObject([{ field: "repo", value: "storefront" }]);
+  expect(facts().Branch).toBe("main");
+  expect(shown(".error code")).toEqual(["no route"]);
+  await click("Write", ".segmented button");
+  await type(NOTE, "still works");
+  await leave(NOTE);
+  await wait();
+  expect(calls("save_note")).toHaveLength(1);
+});
+
+test("the project page works in Turkish", async () => {
+  await openProject("Warehouse", "tr");
+  expect(facts()["Toplam süre"]).toMatch(/^en az ~\d+ sa$/);
+  await click("Yaz", ".segmented button");
+  await type(NOTE, "");
+  await leave(NOTE);
+  await wait();
+  expect(shown("[role=status]")[0]).toBe("Kaydedildi");
   expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
 });

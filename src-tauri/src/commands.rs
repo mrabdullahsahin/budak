@@ -815,6 +815,15 @@ pub async fn save_note(app: AppHandle, id: String, version: String, text: String
     in_notes(app, move |root| notes::save_note(root, &id, &version, &text)).await
 }
 
+/// Not async, so that drafts arrive in the order they were typed.
+#[tauri::command]
+pub fn hold_note(app: AppHandle, id: String, draft: Option<notes::Draft>) -> Result<()> {
+    if let Some(folder) = get_config(app)?.notes_folder {
+        notes::hold(Path::new(&folder), id, draft);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn read_ideas(app: AppHandle) -> Result<Ideas> {
     in_notes(app, notes::ideas).await

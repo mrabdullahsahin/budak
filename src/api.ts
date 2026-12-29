@@ -599,11 +599,14 @@ export const api = {
   board: () => invoke<Board>("read_board"),
   createProject: (name: string, repo: string | null, status: Status) =>
     invoke<Project>("create_project", { name, repo, status }),
-  setProjectField: ({ id, version }: Project, field: ProjectField, value: string) =>
+  setProjectField: ({ id, version }: Pick<Project, "id" | "version">, field: ProjectField, value: string) =>
     invoke<Project>("set_project_field", { id, version, field, value }),
   readNote: (id: string) => invoke<NoteText>("read_note", { id }),
   /** Resolves to the new version. */
   saveNote: (id: string, version: string, text: string) => invoke<string>("save_note", { id, version, text }),
+  /** What is not saved yet, in case the app is closed. Null once it is. */
+  holdNote: (id: string, draft: { version: string; text: string | null; next: string | null } | null) =>
+    invoke<void>("hold_note", { id, draft }),
   ideas: () => invoke<Ideas>("read_ideas"),
   /** `today` as 2026-12-29. */
   addIdea: (text: string, today: string) => invoke<Ideas>("add_idea", { text, today }),

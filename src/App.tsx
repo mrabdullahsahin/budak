@@ -253,6 +253,7 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
             version={version}
             onConfig={setConfig}
             onOpenRepo={setSelected}
+            onConnect={(host) => setSettings({ host })}
           />
         ) : selected === INBOX && config.accounts.length > 0 ? (
           <Inbox accounts={config.accounts} links={links} waiting={waiting} onReload={reload} />
