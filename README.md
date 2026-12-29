@@ -24,6 +24,8 @@ A free, source-available desktop client for all your repositories: commit graph,
 - Pulls and pushes with your existing Git credentials, and never forces
 - Collects the issues and requests of all accounts in one inbox
 - Opens, closes, labels, assigns and comments on issues
+- Opens pull and merge requests, pushing your branch first if needed
+- Switches to the branch of a request so you can try it, also from a fork
 - Reviews pull and merge requests: changes, comments on lines, approval and merging
 - Shows CI results on commits and requests
 - Interface in English and Turkish, light and dark

@@ -24,6 +24,7 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src-tauri/src/branches.rs`, `stash.rs` | Branches and the stash |
 | `src-tauri/src/history.rs`, `rebase.rs`, `conflict.rs` | Merging, picking, reverting, rewriting, and what stops at a conflict |
 | `src-tauri/src/undo.rs`, `aside.rs` | Undo through the reflog, and discarded changes |
+| `src-tauri/src/request.rs` | What a new request contains, and switching to the branch of one |
 | `src-tauri/src/file.rs` | History of a file, and who changed each line |
 | `src/conflicts.ts`, `plan.ts` | The logic behind the conflict view and the commit editor |
 | `src-tauri/src/safety.rs`, `hard_cases.rs` | Tests that random sequences of actions, and unusual repositories, never lose work |
@@ -51,7 +52,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-`src/app.test.tsx` runs the interface against the sample data of the website's demo. After changing how repositories are written to, also search longer for lost work: `BUDAK_SEEDS=25 cargo test safety`, about 20 minutes.
+`src/app.test.tsx` runs the interface against the sample data of the website's demo. After changing how repositories are written to, also search longer for lost work: `BUDAK_SEEDS=25 cargo test safety`, about 20 minutes. `BUDAK_FROM=26` starts at another seed, so several can run side by side.
 
 ## Releasing
 

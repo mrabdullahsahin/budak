@@ -16,6 +16,8 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - Never rewrite a commit that a remote branch contains (`own_commits`, `is_shared`), and refuse merges where they would be flattened.
 - A commit can vanish while it is replayed. Whatever changes "the last commit" afterwards (`fixup`, `exec git commit --amend`) would then hit one that is pushed; see `go_on` in `rebase.rs`.
 - Settings of the user can change what a Git command does. What matters is fixed in `start` in `git.rs` or on the command line. Add unusual setups to `hard_cases.rs`.
+- `git switch --create` changes files before it can fail to create the branch. Use `create_and_switch` in `branches.rs`.
+- A branch can follow one with another name, such as `origin/develop`. Before a request is made, `publish` in `request.rs` pushes it under its own name.
 - What is about to be thrown away goes to `aside.rs` first. Undo reads the branch's reflog, so an action must move the branch once, through Git, and not by editing refs.
 - A service needs every function in `forge/github.rs` and `forge/gitlab.rs`, with a test in `forge/review_tests.rs` for its answers, including refusals. Merging and approving always send the commit that was looked at.
 - Name stash entries by commit id, never by `stash@{n}`, which changes when another program adds one.

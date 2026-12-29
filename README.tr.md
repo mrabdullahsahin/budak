@@ -24,6 +24,8 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 - Var olan Git kimlik bilgilerinle pull ve push yapar, sunucudaki geçmişi asla zorla değiştirmez
 - Bütün hesaplarındaki issue ve istekleri tek gelen kutusunda toplar
 - Issue açar, kapatır, etiketler, birine atar, yorum yazar
+- Pull ve merge request açar, gerekiyorsa önce dalını push'lar
+- Denemen için bir isteğin dalına geçer, fork'tan gelse bile
 - Pull ve merge request'leri inceler: değişiklikler, satıra yorum, onay ve birleştirme
 - Commit ve isteklerde CI sonuçlarını gösterir
 - Türkçe ve İngilizce arayüz, açık ve koyu tema

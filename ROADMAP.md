@@ -44,8 +44,8 @@ These can lose work, so undo came first.
 
 ## 0.5: From branch to merge (current)
 
-- [ ] Open pull and merge requests, also as a draft
-- [ ] Switch to the branch of a request to try it, also from a fork
+- [x] Open pull and merge requests, also as a draft
+- [x] Switch to the branch of a request to try it, also from a fork
 
 ## 0.5.1: Everyday gaps
 

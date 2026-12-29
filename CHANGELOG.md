@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.5.0
+
+- Open pull and merge requests, also as a draft. With a single commit, its message becomes the title and description
+- If your branch is not on the server yet, or has new commits, it is pushed first
+- *Try on this computer* switches to the branch of a request, also if it comes from a fork. A branch you have already is only moved forward, and never if it has other commits
+- Fixed: a branch that could not be created, such as `a/b` next to `a`, left the files of the other commit behind
+- Fixed: with `merge.autoStash` or `--squash` in the Git settings, a pull could mix your changes with new ones or stop halfway
+
 ## 0.4.0
 
 - Undo and redo for commits, merges, reverts, rebases and moved branches, as many steps back as Git remembers. Also for what was done in a terminal
