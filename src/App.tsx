@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { version } from "../package.json";
-import { api, type AppError, asError, type Commit, type Config, type Link, type Progress, type Repo, type Steps, type Summary } from "./api";
+import { api, type AppError, asError, type Commit, type Config, type Entry, isSummary, type Link, type Progress, type Repo, type Steps, type Summary } from "./api";
 import { Branches } from "./Branches";
 import { Changes, offerDraft } from "./Changes";
 import { useRecentChecks } from "./Checks";
@@ -9,10 +9,11 @@ import { History } from "./History";
 import { ago, type Key, LanguageContext, pickLanguage, useText } from "./i18n";
 import { Inbox, useWaiting } from "./Inbox";
 import { Issues } from "./Issues";
+import { Projects } from "./Projects";
 import { Pulls } from "./Pulls";
 import { Rebase } from "./Rebase";
 import { Settings } from "./Settings";
-import { AccountsContext, ErrorNote, Icon, Note, OpenFile } from "./ui";
+import { AccountsContext, Counts, ErrorNote, Icon, Note, OpenFile } from "./ui";
 
 const PARALLEL = 6;
 
@@ -47,11 +48,9 @@ function readSort(): Sort {
   return saved in SORTS ? (saved as Sort) : "recent";
 }
 
-/** Stands where the path of the selected repository would be. */
+/** These stand where the path of the selected repository would be. */
 const INBOX = "budak:inbox";
-
-type Entry = Summary | AppError;
-const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
+const PROJECTS = "budak:projects";
 
 const DOWNLOAD = {
   en: "https://mrabdullahsahin.github.io/budak/download/",
@@ -174,6 +173,12 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
     <div className="app">
       <nav className="sidebar" aria-label={t("repositories")}>
         <div className="titlebar" data-tauri-drag-region />
+        {config.showProjects && (
+          <button className="inbox-button" aria-current={selected === PROJECTS} onClick={() => setSelected(PROJECTS)}>
+            <Icon name="board" />
+            <span>{t("projects")}</span>
+          </button>
+        )}
         {config.accounts.length > 0 && (
           <button className="inbox-button" aria-current={selected === INBOX} onClick={() => setSelected(INBOX)}>
             <Icon name="inbox" />
@@ -240,7 +245,16 @@ function Workspace({ config, setConfig }: { config: Config; setConfig: (c: Confi
       </nav>
       <main>
         {error && <ErrorNote error={error} onRetry={() => (setError(null), void refresh())} />}
-        {selected === INBOX && config.accounts.length > 0 ? (
+        {selected === PROJECTS && config.showProjects ? (
+          <Projects
+            config={config}
+            repos={repos}
+            entries={entries}
+            version={version}
+            onConfig={setConfig}
+            onOpenRepo={setSelected}
+          />
+        ) : selected === INBOX && config.accounts.length > 0 ? (
           <Inbox accounts={config.accounts} links={links} waiting={waiting} onReload={reload} />
         ) : repo ? (
           <RepoView
@@ -291,22 +305,6 @@ function RepoRow(props: { repo: Repo; entry: Entry | undefined; selected: boolea
         {isSummary(entry) && <Counts s={entry} />}
       </button>
     </li>
-  );
-}
-
-function Counts({ s }: { s: Summary }) {
-  const { t } = useText();
-  return (
-    <span className="counts">
-      {s.behind > 0 && <span>↓{s.behind}</span>}
-      {s.ahead > 0 && <span>↑{s.ahead}</span>}
-      {s.changed > 0 && (
-        <span className={s.conflicted ? "conflict" : "dirty"} title={t("changedFiles", { n: s.changed })}>
-          <i />
-          {s.changed}
-        </span>
-      )}
-    </span>
   );
 }
 

@@ -454,6 +454,10 @@ export interface AppError {
   message: string;
 }
 
+/** What is known about a repository, or why it could not be read. */
+export type Entry = Summary | AppError;
+export const isSummary = (e: Entry | undefined): e is Summary => e !== undefined && !("kind" in e);
+
 export function asError(e: unknown): AppError {
   if (typeof e === "object" && e !== null && "kind" in e && "message" in e) return e as AppError;
   return { kind: "other", message: String(e) };

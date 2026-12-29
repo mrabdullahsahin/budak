@@ -313,7 +313,10 @@ dialog section > .bar { min-height: 28px; }
 .browser-notice { max-width: 420px; margin: 20vh auto; padding: 24px; text-align: center; color: var(--quiet); }
 
 .inbox-button { justify-content: flex-start; margin: 10px 6px 0; padding: 6px 8px; border-color: transparent; background: none; font-weight: 600; }
-.mac .inbox-button { margin-top: 0; margin-bottom: 8px; }
+.inbox-button + .inbox-button { margin-top: 2px; }
+.mac .inbox-button { margin-top: 0; }
+.mac .inbox-button + .inbox-button { margin-top: 2px; }
+.mac .inbox-button:not(:has(+ .inbox-button)) { margin-bottom: 8px; }
 .inbox-button span { flex: 1; text-align: left; }
 .inbox-button strong { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .inbox-button:hover:enabled { background: var(--hover); }
@@ -449,3 +452,28 @@ button.gutter:hover:enabled { background: var(--accent); color: var(--on-accent)
 .blame .code-line { min-width: max-content; }
 .blame .code-line pre { padding: 0 14px 0 8px; min-height: 1.5em; }
 .blame-start:not(:first-child) { border-top: 1px solid var(--line); }
+
+.board { display: flex; align-items: stretch; gap: 8px; min-height: calc(100% - 42px); }
+.column { flex: 1 1 0; min-width: 145px; padding: 8px; border-radius: 7px; background: var(--side); }
+.column.folded { flex: 0 0 auto; min-width: 0; }
+.column.over { box-shadow: inset 0 0 0 2px var(--accent); }
+.column h2 { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 4px; font-size: 13px; white-space: nowrap; }
+.column > p { padding: 0 4px 8px; font-size: 12px; }
+.column-toggle { gap: 6px; margin-left: -4px; padding: 2px 4px; border: 0; background: none; font-weight: inherit; }
+.card { margin-top: 6px; padding: 8px 6px 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; }
+/* As wide as the card, so that the edge of a narrow window does not cut it off. */
+.card { position: relative; }
+.card .menu { position: static; }
+.card .menu-items { left: -1px; right: -1px; top: 38px; min-width: 0; }
+.card .menu-items button { white-space: normal; text-align: left; }
+.card:hover { border-color: var(--quiet); }
+.card.dragged { z-index: 3; box-shadow: 0 6px 20px #0003; cursor: grabbing; }
+.card-head { display: flex; align-items: flex-start; gap: 4px; }
+.card-head strong { flex: 1; min-width: 0; padding-top: 4px; }
+.card > p { padding-right: 4px; }
+.card-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding-right: 4px; color: var(--quiet); font-size: 12px; }
+.new-project { max-width: 460px; }
+.new-project select { width: 100%; min-width: 0; padding: 6px 20px 6px 8px; border: 1px solid var(--line); }
+.pick ul { margin: 10px 0 14px; }
+.pick .check { padding: 4px; border-radius: 4px; }
+.pick li:hover { background: var(--raised); }

@@ -89,6 +89,29 @@ export function Settings({ config, host, onChange, onAddFolder, onClose }: Props
       </section>
 
       <section>
+        <div className="bar">
+          <h2>{t("projects")}</h2>
+          <button onClick={() => apply(api.pickNotesFolder().then((c) => c ?? config))}>
+            {t(config.notesFolder === null ? "chooseFolder" : "changeFolder")}
+          </button>
+        </div>
+        {config.notesFolder !== null && (
+          <ul className="plain">
+            <li>
+              <span className="grow">{config.notesFolder}</span>
+              <button className="link" title={t("filesStay")} onClick={() => apply(api.forgetNotesFolder())}>
+                {t("remove")}
+              </button>
+            </li>
+          </ul>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={config.showProjects} onChange={(e) => apply(api.setShowProjects(e.target.checked))} />
+          {t("showProjects")}
+        </label>
+      </section>
+
+      <section>
         <label className="check">
           <input
             type="checkbox"

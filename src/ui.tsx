@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { type Account, api, type AppError, asError, type Label, type Link, type Page } from "./api";
+import { type Account, api, type AppError, asError, type Label, type Link, type Page, type Summary } from "./api";
 import { type Key, useText } from "./i18n";
 
 interface NoteProps {
@@ -81,6 +81,23 @@ export function Menu({ label, children }: { label: string; children: React.React
   );
 }
 
+/** What is not committed, pushed or pulled yet. */
+export function Counts({ s }: { s: Summary }) {
+  const { t } = useText();
+  return (
+    <span className="counts">
+      {s.behind > 0 && <span>↓{s.behind}</span>}
+      {s.ahead > 0 && <span>↑{s.ahead}</span>}
+      {s.changed > 0 && (
+        <span className={s.conflicted ? "conflict" : "dirty"} title={t("changedFiles", { n: s.changed })}>
+          <i />
+          {s.changed}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export const AccountsContext = createContext<Account[]>([]);
 
 /** The user's own name on the server of `link`. */
@@ -116,6 +133,7 @@ const ICONS = {
   trash: "M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7",
   dot: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
   inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1 2.500h4l1-2.500h5",
+  board: "M4 5h4.500v14H4zM9.750 5h4.500v8h-4.500zM15.500 5H20v11h-4.500z",
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",

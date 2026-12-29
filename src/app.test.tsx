@@ -1504,3 +1504,168 @@ test("requests can be made and tried in Turkish", async () => {
   expect(shown(".note p")).toEqual(["Şu an feature/reports dalındasın."]);
   expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
 });
+
+const cards = (column: string) => {
+  const found = all(".column").find((c) => c.getAttribute("aria-label") === column);
+  return [...(found?.querySelectorAll(".card strong") ?? [])].map((e) => e.textContent);
+};
+const board = () => ["Active", "Waiting", "Maintenance", "Done"].map(cards);
+async function openBoard() {
+  await click("Projects", ".inbox-button");
+  await click("Choose folder");
+}
+async function selectValue(selector: string, value: string) {
+  const field = document.querySelector<HTMLSelectElement>(selector)!;
+  await act(async () => {
+    field.value = value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+test("projects ask for a folder once and then show the board", async () => {
+  await open();
+  await click("Projects", ".inbox-button");
+  expect(shown("main .blank p")).toEqual(["Where should your notes be kept?"]);
+  const calls = intercept((name) => (name === "pick_notes_folder" ? null : undefined));
+  await click("Choose folder");
+  expect(calls("read_board"), "closing the dialog changes nothing").toHaveLength(0);
+});
+
+test("a project moves through its menu and shows what its repository says", async () => {
+  await open();
+  await openBoard();
+  expect(board()).toEqual([["Warehouse"], ["Newsletter"], [], []]);
+  const card = find("Warehouse", ".card");
+  expect(card.textContent).toContain("Publish the January release");
+  expect(card.querySelector(".counts")!.textContent).toBe("↑12");
+  expect(find("Newsletter", ".card").querySelector(".card-foot")).toBeNull();
+  await click("Change status: Newsletter");
+  expect(shown(".menu-items button")).toEqual(["Move to Active", "Move to Maintenance", "Move to Done"]);
+  await click("Move to Active");
+  // The one with the latest commit comes first.
+  expect(board()).toEqual([["Warehouse", "Newsletter"], [], [], []]);
+  expect(find("Newsletter", ".card").textContent).toContain("Collect ten topics");
+  expect(document.activeElement!.getAttribute("aria-label")).toBe("Change status: Newsletter");
+
+  await click("Change status: Newsletter");
+  await click("Move to Done");
+  // This column is closed, but counts.
+  expect(board()).toEqual([["Warehouse"], [], [], []]);
+  expect(document.activeElement!.textContent).toBe("Done 1");
+  await click("Done", ".column-toggle");
+  expect(cards("Done")).toEqual(["Newsletter"]);
+
+  await click("Change status: Warehouse");
+  await click("Open repository");
+  expect(shown(".repo-head h1")).toEqual(["warehouse-api"]);
+});
+
+test("a project that cannot be saved goes back to its column", async () => {
+  await open();
+  await openBoard();
+  let finish = (_: unknown) => {};
+  intercept((name) => (name === "set_project_field" ? new Promise((_, reject) => (finish = reject)) : undefined));
+  await click("Change status: Warehouse");
+  await click("Move to Waiting");
+  expect(board()).toEqual([[], ["Warehouse", "Newsletter"], [], []]);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await wait();
+  expect(cards("Waiting"), "a refresh does not undo it early").toContain("Warehouse");
+  await act(async () => finish({ kind: "outdated", message: "Projects/Warehouse.md" }));
+  await wait();
+  expect(board()).toEqual([["Warehouse"], ["Newsletter"], [], []]);
+  expect(shown(".error p")[0]).toContain("changed in the meantime");
+});
+
+test("a project can be dragged to another column", async () => {
+  await open();
+  await openBoard();
+  all("[data-status]").forEach((column, i) => {
+    column.getBoundingClientRect = () => new DOMRect(i * 100, 0, 99, 500);
+  });
+  const calls = intercept(() => undefined);
+  const pointer = (target: EventTarget, type: string, x: number) =>
+    act(async () => void target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 50 })));
+  const drag = async (name: string, from: number, to: number, end = "pointerup") => {
+    await pointer(find(name, ".card"), "pointerdown", from);
+    await pointer(window, "pointermove", to);
+    await pointer(window, end, to);
+    await wait();
+  };
+  await drag("Warehouse", 50, 53);
+  await drag("Warehouse", 50, 90);
+  await drag("Warehouse", 50, 150, "pointercancel");
+  await drag("Warehouse", 50, 950);
+  expect(calls("set_project_field")).toEqual([]);
+  await drag("Warehouse", 50, 250);
+  expect(board()).toEqual([[], ["Newsletter"], ["Warehouse"], []]);
+  await drag("Newsletter", 150, 350);
+  expect(shown(".column-toggle")).toEqual(["Done 1"]);
+  expect(all(".card.dragged, .column.over")).toHaveLength(0);
+});
+
+test("adds a project with a repository", async () => {
+  await open();
+  await openBoard();
+  await click("Add project");
+  await selectValue(".new-project select", "~/code/storefront");
+  expect(document.querySelector<HTMLInputElement>(".new-project input")!.value).toBe("storefront");
+  await type(".new-project input", "Newsletter");
+  await enter(".new-project input");
+  expect(shown(".error p")).toEqual(["There is already a file with this name."]);
+  await type(".new-project input", "Shop");
+  await enter(".new-project input");
+  expect(all(".new-project")).toHaveLength(0);
+  expect(board()[0]).toEqual(["Warehouse", "Shop"]);
+  expect(find("Shop", ".card").textContent).toContain("No next step written");
+});
+
+test("an empty folder offers the repositories, and bad files do not hide the rest", async () => {
+  await open();
+  const found = { projects: [] as object[], problems: [] as object[] };
+  const calls = intercept((name) => (name === "read_board" ? structuredClone(found) : undefined));
+  await openBoard();
+  expect(all(".pick input")).toHaveLength(8);
+  expect(all(".pick input:checked")).toHaveLength(0);
+  expect((find("Add 0") as HTMLButtonElement).disabled).toBe(true);
+  for (const name of ["infra", "docs-site"]) await act(async () => find(name, ".pick label").querySelector("input")!.click());
+  const project = { version: "1", status: null, next: "", repo: "", url: "", extraHours: 0, locked: [] };
+  found.projects = ["A", "B", "C", "D"].map((name) => ({ ...project, id: name, name, status: "active" }));
+  found.projects.push({ ...project, id: "E", name: "E" });
+  found.problems = [{ name: "Projects/Bad.md", error: { kind: "notText", message: "Projects/Bad.md" } }];
+  await click("Add 2");
+  expect(calls("create_project")).toEqual([
+    { name: "docs-site", repo: "docs-site", status: "waiting" },
+    { name: "infra", repo: "infra", status: "waiting" },
+  ]);
+  expect(cards("No status")).toEqual(["E"]);
+  expect(find("Active", ".column h2").parentElement!.textContent).toContain("4 projects are active");
+  expect(shown(".error code")).toEqual(["Projects/Bad.md"]);
+});
+
+test("the settings change the notes folder and hide the projects", async () => {
+  await open();
+  await openBoard();
+  await click("Settings");
+  expect(find("~/notes", "dialog li").textContent).toContain("Remove");
+  await act(async () => find("~/notes", "dialog li").querySelector("button")!.click());
+  await wait();
+  expect(shown("main .blank p")).toEqual(["Where should your notes be kept?"]);
+  await act(async () => find("Show Projects", "dialog label").querySelector("input")!.click());
+  await wait();
+  expect(shown(".inbox-button span")).toEqual(["Inbox"]);
+  expect(shown("main .blank p")).toEqual(["Pick a repository on the left."]);
+});
+
+test("projects work in Turkish", async () => {
+  await open("warehouse-api", "tr");
+  await click("Projeler", ".inbox-button");
+  expect(shown("main .blank p")).toEqual(["Notların nerede dursun?"]);
+  await click("Klasör seç");
+  expect(shown(".column h2")).toEqual(["Aktif 1", "Beklemede 1", "Bakımda 0", "Bitti 0"]);
+  await click("Durumu değiştir: Warehouse");
+  await click("Taşı: Bakımda");
+  expect(cards("Bakımda")).toEqual(["Warehouse"]);
+  await click("Proje ekle");
+  expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
+});
