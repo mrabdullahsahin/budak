@@ -22,6 +22,7 @@ Budak is a Tauri 2 desktop app: Rust in `src-tauri/`, React and TypeScript in `s
 - A service needs every function in `forge/github.rs` and `forge/gitlab.rs`, with a test in `forge/review_tests.rs` for its answers, including refusals. Merging and approving always send the commit that was looked at.
 - Name stash entries by commit id, never by `stash@{n}`, which changes when another program adds one.
 - Line numbers from the interface are valid only for the diff they were read from. `stage_lines` checks this with the diff's id; keep that check.
+- A file in the notes folder can be the only copy. In `notes.rs`, change single lines and never rebuild the front matter, write only over the version that was read, and take paths only through `resolve`. What is typed must survive a failed save, leaving the page and closing the app; see `note.ts`.
 
 ## Conventions
 

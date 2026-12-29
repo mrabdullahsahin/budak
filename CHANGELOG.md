@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.6.0
+
+- Projects: a board that shows whether each project is active, waiting, in maintenance or done, and what comes next. Drag a card or use its menu to move it
+- A page for each project with its next step and notes, next to the branch, unfinished work, CI result, and open issues and requests of its repository
+- An estimate of the time you spent on a project, from your commits. It is a lower limit; add `extra_hours` in the file for work Git does not see
+- Projects are Markdown files in a folder you choose, so other programs can edit them too. Budak changes only the lines you change, and asks if a file changed while you were writing
+- If you use Budak only for Git, hide *Projects* in the settings
+
 ## 0.5.0
 
 - Open pull and merge requests, also as a draft. With a single commit, its message becomes the title and description

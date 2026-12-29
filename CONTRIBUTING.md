@@ -28,6 +28,9 @@ Commit messages use [Conventional Commits](https://www.conventionalcommits.org),
 | `src-tauri/src/file.rs` | History of a file, and who changed each line |
 | `src/conflicts.ts`, `plan.ts` | The logic behind the conflict view and the commit editor |
 | `src-tauri/src/safety.rs`, `hard_cases.rs` | Tests that random sequences of actions, and unusual repositories, never lose work |
+| `src-tauri/src/notes.rs` | The notes folder: projects and ideas in Markdown files |
+| `src-tauri/src/effort.rs` | Working time, estimated from commits |
+| `src/note.ts` | Saving a note while it is written, and changes from elsewhere |
 | `src-tauri/src/forge/` | GitHub and GitLab, behind one interface |
 | `src/Markdown.tsx` | Text from issues and comments. It comes from strangers, so it never becomes HTML |
 | `src-tauri/src/secrets.rs` | Tokens in the system password store |

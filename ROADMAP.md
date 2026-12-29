@@ -42,24 +42,31 @@ These can lose work, so undo came first.
 - [x] Interactive rebase, with drag and drop
 - [x] File history and blame
 
-## 0.5: From branch to merge (current)
+## 0.5: From branch to merge
 
 - [x] Open pull and merge requests, also as a draft
 - [x] Switch to the branch of a request to try it, also from a fork
 
-## 0.5.1: Everyday gaps
+## 0.6: Projects (current)
+
+- [x] A board of all projects, kept in Markdown files
+- [x] A page for each project: next step, notes, and what its repository says
+- [x] Estimated working time
+- [ ] A list of ideas that can become projects
+
+## 0.6.1: Everyday gaps
 
 - [ ] Clone a repository
 - [ ] Create and push tags
 - [ ] Fetch in the background, which can be turned off
 
-## 0.6: Large repositories
+## 0.7: Large repositories
 
 - [ ] Worktrees
 - [ ] Submodules
 - [ ] Git LFS
 
-## 0.7: Easy to trust
+## 0.8: Easy to trust
 
 - [ ] Automatic updates
 - [ ] Signed builds for Windows and macOS

@@ -28,6 +28,7 @@ Bütün repoların için ücretsiz, kaynağı açık bir masaüstü uygulaması:
 - Denemen için bir isteğin dalına geçer, fork'tan gelse bile
 - Pull ve merge request'leri inceler: değişiklikler, satıra yorum, onay ve birleştirme
 - Commit ve isteklerde CI sonuçlarını gösterir
+- Projelerini bir panoda tutar: sıradaki adım, notlar ve tahmini çalışma süresi. Hepsi senin klasöründeki Markdown dosyalarında durur
 - Türkçe ve İngilizce arayüz, açık ve koyu tema
 
 ## Kurulum

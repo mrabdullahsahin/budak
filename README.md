@@ -28,6 +28,7 @@ A free, source-available desktop client for all your repositories: commit graph,
 - Switches to the branch of a request so you can try it, also from a fork
 - Reviews pull and merge requests: changes, comments on lines, approval and merging
 - Shows CI results on commits and requests
+- Keeps your projects on a board, with next step, notes and estimated working time, in Markdown files that stay yours
 - Interface in English and Turkish, light and dark
 
 ## Install
