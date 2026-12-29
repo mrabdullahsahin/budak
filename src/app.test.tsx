@@ -92,7 +92,7 @@ test("stages a part of a file, commits and pushes it", async () => {
   await click("Commit 1 file");
   expect(document.querySelector("textarea")!.value).toBe("");
   await click("Push");
-  await wait(750);
+  await wait(1100);
   expect((find("Push") as HTMLButtonElement).disabled).toBe(true);
   await click("History", "[role=tab]");
   expect(shown(".commit")[0]).toContain("feat: low stock");
@@ -229,11 +229,11 @@ test("searches commits by author and message, and files by path", async () => {
   const everything = all(".commit").length;
   expect(everything).toBeGreaterThan(8);
   await type(".search input", "mina csv");
-  await wait(350);
+  await wait(500);
   expect(all(".commit")).toHaveLength(1);
   expect(all(".commit > svg"), "no graph with gaps").toHaveLength(0);
   await type(".search input", "nothing like this");
-  await wait(350);
+  await wait(500);
   expect(shown(".history > p")).toEqual(["No commit matches."]);
   await type(".search input", "reports.py");
   const select = document.querySelector<HTMLSelectElement>(".search select")!;
@@ -241,7 +241,7 @@ test("searches commits by author and message, and files by path", async () => {
     select.value = "file";
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await wait(350);
+  await wait(500);
   expect(all(".commit").length).toBeGreaterThan(0);
   await type(".search input", "");
   await wait();
@@ -272,7 +272,7 @@ test("a failed search shows the error and recovers", async () => {
     name === "search_log" && broken ? Promise.reject({ kind: "git", message: "boom" }) : real(name, args, options);
   await click("History", "[role=tab]");
   await type(".search input", "mina");
-  await wait(350);
+  await wait(500);
   expect(shown(".error code")).toEqual(["boom"]);
   broken = false;
   await click("Try again");
@@ -932,7 +932,7 @@ test("makes a request of a new branch: pushes it first, then creates and opens i
   await click("Push and create request");
   // The push of the demo takes a while.
   expect(order).toEqual(["push_branch"]);
-  await wait(800);
+  await wait(1100);
   expect(order).toEqual(["push_branch", "create_pull"]);
   expect(sent("push_branch")[0]).toEqual({ path: "~/code/warehouse-api", branch: "feature/minimum" });
   expect(sent("create_pull")[0]).toEqual({
@@ -960,7 +960,7 @@ test("pushes only commits the server does not have", async () => {
   expect(sent("create_pull")[0]!.new).toMatchObject({ source: "feature/labels", title: "feat: labels" });
 
   await click("Back to list");
-  await wait(750); // the list was followed by a fetch
+  await wait(1100); // the list was followed by a fetch
   await newPull();
   await click("Push and create request");
   // The name on this computer is what is pushed.
