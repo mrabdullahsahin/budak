@@ -31,7 +31,7 @@ afterEach(() => {
 const wait = (ms = 30) => act(() => new Promise((done) => setTimeout(done, ms)));
 
 async function open(repo = "warehouse-api", language = "en") {
-  window.history.replaceState(null, "", `/?lang=${language}`);
+  window.history.replaceState(null, "", `/?lang=${language}&new`);
   await act(async () => void (await import("../site/demo/main")));
   await wait();
   await click(repo, ".repo");
@@ -1862,4 +1862,17 @@ test("the project page works in Turkish", async () => {
   await wait();
   expect(shown("[role=status]")[0]).toBe("Kaydedildi");
   expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
+});
+
+test("the demo of the website opens with a filled board", async () => {
+  for (const language of ["en", "tr"]) {
+    document.body.innerHTML = '<div id="root"></div>';
+    vi.resetModules();
+    window.history.replaceState(null, "", `/?lang=${language}`);
+    await act(async () => void (await import("../site/demo/main")));
+    await wait();
+    await click(language === "en" ? "Projects" : "Projeler", ".inbox-button");
+    expect(all(".card")).toHaveLength(6);
+    expect(find("Warehouse", ".card").textContent).toContain(language === "en" ? "January release" : "Ocak sürümünü");
+  }
 });

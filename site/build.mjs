@@ -63,7 +63,7 @@ function write(path, content) {
 }
 
 /** Pixel size of each screenshot. They are taken at double density. */
-const shots = { history: [2480, 1520], repos: [560, 752], graph: [1400, 744], issues: [1920, 652], changes: [1920, 800], branches: [1920, 800], review: [1920, 800], conflict: [1920, 1200], edit: [1920, 512], account: [1076, 582] };
+const shots = { history: [2480, 1520], repos: [560, 752], graph: [1400, 744], issues: [1920, 652], changes: [1920, 800], branches: [1920, 800], review: [1920, 800], projects: [1920, 620], conflict: [1920, 1200], edit: [1920, 512], account: [1076, 582] };
 
 function shot(lang, name, alt) {
   const hero = name === "history";
@@ -297,7 +297,7 @@ for (const lang of ["en", "tr"]) {
 const read = (path) => readFileSync(join(root, "assets", path));
 write("assets/budak-press-kit.zip", zip([
   ...readdirSync(join(root, "assets/brand")).map((f) => [`budak/logo/${f}`, read(`brand/${f}`)]),
-  ...["en", "tr"].flatMap((l) => ["light", "dark"].flatMap((t) => ["history", "issues"].map((n) =>
+  ...["en", "tr"].flatMap((l) => ["light", "dark"].flatMap((t) => ["history", "projects", "issues"].map((n) =>
     [`budak/screenshots/${l}-${t}-${n}.webp`, read(`${l}-${t}-${n}.webp`)]))),
 ]));
 

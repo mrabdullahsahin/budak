@@ -8,6 +8,11 @@ const now = Date.now() / 1000;
 const hoursAgo = (h: number) => new Date((now - h * 3600) * 1000).toISOString();
 const GITLAB = "https://gitlab.example.com";
 
+const params = new URLSearchParams(location.search);
+/** With `&new`, nobody has chosen a notes folder yet. The tests start there. */
+const isNew = params.has("new");
+const turkish = params.get("lang") === "tr";
+
 const config: Config = {
   folders: ["~/code"],
   accounts: [
@@ -15,9 +20,9 @@ const config: Config = {
     { id: "gitlab", kind: "gitlab", baseUrl: GITLAB, login: "you" },
   ],
   checkUpdates: false,
-  notesFolder: null,
+  notesFolder: isNew ? null : "~/notes",
   showProjects: true,
-  language: new URLSearchParams(location.search).get("lang") ?? "en",
+  language: params.get("lang") ?? "en",
 };
 
 const label = {
@@ -338,6 +343,27 @@ const projects: DemoNote[] = [
     { url: "https://example.com", extraHours: 20 }),
   newProject("Newsletter", "waiting", "", "Collect ten topics", "No code yet, only an idea and a name."),
 ];
+if (!isNew) {
+  const say = (en: string, tr: string) => (turkish ? tr : en);
+  Object.assign(projects[0]!, {
+    next: say("Publish the January release", "Ocak sürümünü yayınla"),
+    text: say(
+      "# Warehouse\n\nStock levels for small shops.\n\n- [x] Low stock warning\n- [ ] Barcode scanner\n\n> Ask Elif about the invoice totals.\n",
+      "# Warehouse\n\nKüçük dükkânlar için stok takibi.\n\n- [x] Az stok uyarısı\n- [ ] Barkod okuyucu\n\n> Fatura toplamlarını Elif'e sor.\n",
+    ),
+  });
+  Object.assign(projects[1]!, {
+    next: say("Collect ten topics", "On konu topla"),
+    text: say("# Newsletter\n\nNo code yet, only an idea and a name.\n", "# Newsletter\n\nHenüz kod yok, yalnızca bir fikir ve bir ad.\n"),
+  });
+  projects.push(
+    newProject("Storefront", "active", "storefront", say("Test the new checkout on a phone", "Yeni ödeme sayfasını telefonda dene")),
+    newProject("Mobile app", "waiting", "mobile-app", say("Wait for the store review", "Mağaza onayını bekle")),
+    newProject("Design tokens", "maintenance", "design-tokens", say("Check contrast in dark mode", "Koyu temada kontrastı kontrol et")),
+    newProject("Infrastructure", "maintenance", "infra", say("Renew the certificates in March", "Sertifikaları martta yenile")),
+    newProject("Legacy import", "done", "legacy-import"),
+  );
+}
 const ideaNotes: { id: string; name: string; version: string; text: string }[] = [
   { id: "Ideas/Reading list.md", name: "Reading list", version: "1", text: "# Reading list\n\nA page that shows what I read, one line each.\n" },
 ];
