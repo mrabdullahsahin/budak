@@ -403,8 +403,7 @@ pub fn pull(repo: &Path, mode: PullMode) -> Result<Outcome> {
         return Err(AppError::new(Kind::Unfinished, ""));
     }
     if s.ahead == 0 {
-        protect_local_files(repo, "HEAD", "@{upstream}")?;
-        git::write(repo, &["merge", "--ff-only", "--quiet", "@{upstream}"], b"")?;
+        fast_forward(repo, "@{upstream}")?;
         return Ok(Outcome::Done);
     }
     match mode {
@@ -412,6 +411,22 @@ pub fn pull(repo: &Path, mode: PullMode) -> Result<Outcome> {
         PullMode::Merge => history::merge_ref(repo, "@{upstream}"),
         PullMode::Rebase => rebase::onto_ref(repo, "@{upstream}"),
     }
+}
+
+/// Moves the current branch forward to `to`, or changes nothing.
+pub fn fast_forward(repo: &Path, to: &str) -> Result<()> {
+    protect_local_files(repo, "HEAD", to)?;
+    // The user's settings could stash and mix changes, or only stage the new commits.
+    let args = [
+        "merge",
+        "--quiet",
+        "--ff-only",
+        "--no-autostash",
+        "--commit",
+        "--no-squash",
+        to,
+    ];
+    git::write(repo, &args, b"")
 }
 
 /// Git treats ignored files as disposable: merging a commit that adds `.env` silently replaces
@@ -584,11 +599,17 @@ fn config(repo: &Path, key: &str) -> Option<String> {
     Some(value.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
-/// Never forces: if the server has commits we lack, the push is refused.
-pub fn push(repo: &Path) -> Result<()> {
-    let branch = git::summary(repo)?
-        .branch
-        .ok_or_else(|| AppError::new(Kind::Detached, ""))?;
+/// Where a branch is pushed to.
+pub struct PushTarget {
+    /// The name of a remote, or an address.
+    pub remote: String,
+    /// The full name of the branch there.
+    pub name: String,
+    /// It has no upstream yet, so this becomes one.
+    is_new: bool,
+}
+
+pub fn push_target(repo: &Path, branch: &str) -> Result<PushTarget> {
     let here = format!("refs/heads/{branch}");
     let upstream = config(repo, &format!("branch.{branch}.remote"))
         .zip(config(repo, &format!("branch.{branch}.merge")))
@@ -596,10 +617,11 @@ pub fn push(repo: &Path) -> Result<()> {
     // Someone who works from a fork sets one of these to keep pushes away from the original.
     let push_remote =
         config(repo, &format!("branch.{branch}.pushRemote")).or_else(|| config(repo, "remote.pushDefault"));
-    let args: Vec<String> = match (push_remote, upstream) {
-        (Some(remote), Some((up, merge))) if remote == up => vec![remote, format!("{here}:{merge}")],
-        (Some(remote), _) => vec![remote, format!("{here}:{here}")],
-        (None, Some((remote, merge))) => vec![remote, format!("{here}:{merge}")],
+    let is_new = push_remote.is_none() && upstream.is_none();
+    let (remote, name) = match (push_remote, upstream) {
+        (Some(remote), Some((up, merge))) if remote == up => (remote, merge),
+        (Some(remote), _) => (remote, here),
+        (None, Some(upstream)) => upstream,
         (None, None) => {
             let remotes = git::run_text(repo, &["remote"])?;
             let remote = remotes
@@ -607,16 +629,25 @@ pub fn push(repo: &Path) -> Result<()> {
                 .find(|r| *r == "origin")
                 .or_else(|| remotes.lines().next())
                 .ok_or_else(|| AppError::new(Kind::NoRemote, ""))?;
-            vec![
-                "--set-upstream".into(),
-                remote.to_owned(),
-                format!("{here}:{here}"),
-            ]
+            (remote.to_owned(), here)
         }
     };
-    let mut all = vec!["push", "--quiet"];
-    all.extend(args.iter().map(String::as_str));
-    git::write(repo, &all, b"")
+    Ok(PushTarget { remote, name, is_new })
+}
+
+/// Never forces: if the server has commits we lack, the push is refused.
+pub fn push(repo: &Path) -> Result<()> {
+    let branch = git::summary(repo)?
+        .branch
+        .ok_or_else(|| AppError::new(Kind::Detached, ""))?;
+    let to = push_target(repo, &branch)?;
+    let mut args = vec!["push", "--quiet"];
+    if to.is_new {
+        args.push("--set-upstream");
+    }
+    let what = format!("refs/heads/{branch}:{}", to.name);
+    args.extend([to.remote.as_str(), &what]);
+    git::write(repo, &args, b"")
 }
 
 #[cfg(test)]
@@ -867,6 +898,26 @@ pub mod tests {
         fs::write(repo.join(file), content).unwrap();
         stage(repo, &[file.into()]).unwrap();
         commit(repo, file, false).unwrap();
+    }
+
+    #[test]
+    fn settings_do_not_change_what_a_pull_does() {
+        for (key, value) in [
+            ("merge.autoStash", "true"),
+            ("branch.main.mergeOptions", "--squash"),
+        ] {
+            let (_root, ali, veli) = team();
+            add(&ali, "ortak.txt", "2\n");
+            push(&ali).unwrap();
+            git(&veli, &["config", key, value]);
+            fs::write(veli.join("ortak.txt"), "yarım\n").unwrap();
+            assert_eq!(pull(&veli, PullMode::Ask).unwrap_err().kind, Kind::Overwrite);
+            assert_eq!(fs::read_to_string(veli.join("ortak.txt")).unwrap(), "yarım\n");
+            git(&veli, &["restore", "ortak.txt"]);
+            pull(&veli, PullMode::Ask).unwrap();
+            let s = git::summary(&veli).unwrap();
+            assert_eq!((s.behind, s.changed), (0, 0), "{key}");
+        }
     }
 
     #[test]

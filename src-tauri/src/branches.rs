@@ -84,7 +84,7 @@ fn parse(line: &str) -> Option<Branch> {
 }
 
 /// Names come from the interface. They must be valid and must not read as an option or as `@{-1}`.
-fn check_name(repo: &Path, name: &str) -> Result<()> {
+pub fn check_name(repo: &Path, name: &str) -> Result<()> {
     let valid = !name.starts_with('-')
         && name != "HEAD"
         && git::run(repo, &["check-ref-format", &format!("refs/heads/{name}")]).is_ok();
@@ -100,7 +100,7 @@ fn exists(repo: &Path, full_ref: &str) -> bool {
 }
 
 /// Puts uncommitted work aside before `go`, and back where it was if that fails anyway.
-pub fn after_stashing(repo: &Path, go: impl FnOnce() -> Result<()>) -> Result<()> {
+pub fn after_stashing<T>(repo: &Path, go: impl FnOnce() -> Result<T>) -> Result<T> {
     let sha = stash::save(repo, "")?;
     go().inspect_err(|_| {
         // If even this fails, the work is still in the stash.
@@ -122,20 +122,35 @@ pub fn create(repo: &Path, name: &str, start: Option<&str>, switch: bool) -> Res
             b"",
         );
     }
-    let mut args = if switch {
-        vec![
+    let start = start.unwrap_or("HEAD");
+    if switch {
+        create_and_switch(repo, name, "--no-track", start)
+    } else {
+        git::write(repo, &["branch", "--no-track", name, start], b"")
+    }
+}
+
+/// `switch --create` changes the files first and can then fail to create the branch, for example
+/// "a/b" next to "a". In this order, nothing has changed if either fails.
+pub fn create_and_switch(repo: &Path, name: &str, track: &str, start: &str) -> Result<()> {
+    if !git::has_head(repo) {
+        // The branch HEAD already names would exist from one moment to the next, without its files.
+        let args = [
             "switch",
             "--quiet",
             "--no-overwrite-ignore",
-            "--no-track",
+            track,
             "--create",
             name,
-        ]
-    } else {
-        vec!["branch", "--no-track", name]
-    };
-    args.extend(start);
-    git::write(repo, &args, b"")
+            start,
+        ];
+        return git::write(repo, &args, b"");
+    }
+    git::write(repo, &["branch", "--quiet", track, name, start], b"")?;
+    let switch = ["switch", "--quiet", "--no-overwrite-ignore", "--no-guess", name];
+    git::write(repo, &switch, b"").inspect_err(|_| {
+        let _ = git::write(repo, &["branch", "--quiet", "-D", name], b"");
+    })
 }
 
 /// A remote branch gets a local one that follows it, unless a local one with that name exists.
@@ -157,11 +172,7 @@ pub fn switch(repo: &Path, name: &str, remote: bool) -> Result<()> {
         return git::write(repo, &[&SWITCH[..], &["--no-guess", local]].concat(), b"");
     }
     let from = format!("refs/remotes/{name}");
-    git::write(
-        repo,
-        &[&SWITCH[..], &["--track", "--create", local, &from]].concat(),
-        b"",
-    )
+    create_and_switch(repo, local, "--track", &from)
 }
 
 /// The branch on the server keeps its name, and this one goes on following it.
@@ -260,6 +271,36 @@ mod tests {
         assert_eq!(kind(create(p, "main", None, true)), Kind::BranchExists);
         assert_eq!(kind(rename(p, "yan-2", "main")), Kind::BranchExists);
         assert_eq!(names(p), ["main*", "yan-2"]);
+    }
+
+    #[test]
+    fn a_name_that_does_not_fit_changes_nothing() {
+        let (_root, ali, veli) = team();
+        let first = git::log(&ali, 0, 1).unwrap()[0].sha.clone();
+        git(&veli, &["switch", "-qc", "iş/a"]);
+        add(&veli, "yeni", "yeni");
+        git(&veli, &["push", "-q", "origin", "iş/a"]);
+        add(&ali, "b", "b");
+        create(&ali, "iş", None, false).unwrap();
+        git(&ali, &["fetch", "-q"]);
+        assert!(create(&ali, "iş/b", Some(&first), true).is_err());
+        assert!(switch(&ali, "origin/iş/a", true).is_err());
+        assert_eq!(current(&ali).as_deref(), Some("main"));
+        assert_eq!(git::summary(&ali).unwrap().changed, 0);
+        assert!(ali.join("b").exists() && !ali.join("yeni").exists());
+    }
+
+    #[test]
+    fn a_refused_switch_leaves_no_branch_behind() {
+        let dir = sample();
+        let p = dir.path();
+        identify(p);
+        let first = git::log(p, 0, 1).unwrap()[0].sha.clone();
+        add(p, "b", "b");
+        fs::write(p.join("b"), "yarım").unwrap();
+        assert_eq!(kind(create(p, "x", Some(&first), true)), Kind::Overwrite);
+        assert_eq!(names(p), ["main*"]);
+        assert_eq!(fs::read_to_string(p.join("b")).unwrap(), "yarım");
     }
 
     #[test]
