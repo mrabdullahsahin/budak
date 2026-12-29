@@ -8,9 +8,9 @@ use serde_json::{json, Map, Value};
 
 use super::{
     all, next_page, page_of, segment, send, Check, CheckState, Choices, CiPlace, Comment, DiffRefs, Edit,
-    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note,
-    Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
-    PAGE_SIZE,
+    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone,
+    NewPull, Note, Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter,
+    Verdict, FULL_PAGE, PAGE_SIZE,
 };
 use crate::error::{AppError, Kind, Result};
 
@@ -296,6 +296,21 @@ pub async fn pulls(f: &Forge, project: &str, state: StateFilter, page: u32) -> R
     })
 }
 
+pub async fn default_branch(f: &Forge, project: &str) -> Result<Option<String>> {
+    let repo: RawRepo = send(api(f, Method::GET, &format!("/repos/{project}")))
+        .await?
+        .json()
+        .await?;
+    Ok(repo.default_branch)
+}
+
+pub async fn create_pull(f: &Forge, project: &str, new: &NewPull) -> Result<Pull> {
+    let req = api(f, Method::POST, &format!("/repos/{project}/pulls")).json(&json!({
+        "head": new.source, "base": new.target, "title": new.title, "body": new.body, "draft": new.draft,
+    }));
+    Ok(send(req).await?.json::<RawPull>().await?.into())
+}
+
 /// All pages of a list that needs no other parameters.
 async fn full<T: DeserializeOwned>(f: &Forge, path: &str) -> Result<Vec<T>> {
     all(|page| page_of(api(f, Method::GET, path).query(&[("per_page", FULL_PAGE), ("page", page)]))).await
@@ -424,6 +439,7 @@ struct Team {
 /// The settings are left out if the user may not merge.
 #[derive(Deserialize)]
 struct RawRepo {
+    default_branch: Option<String>,
     #[serde(default)]
     allow_merge_commit: bool,
     #[serde(default)]
@@ -513,6 +529,9 @@ pub async fn pull(f: &Forge, project: &str, number: u64) -> Result<PullDetail> {
         head: raw.pull.head.sha.clone(),
     };
     let can_delete_source = same_project(&raw.pull.head);
+    // Compared with each other: the project can have a new name by now.
+    let project_of = |b: &Branch| b.repo.as_ref().map(|r| r.full_name.clone());
+    let from_fork = project_of(&raw.pull.head).is_none_or(|p| Some(p) != project_of(&raw.pull.base));
     let pull = Pull::from(raw.pull);
     Ok(PullDetail {
         reviewers: reviewers(reviews, requested, &pull.author),
@@ -524,6 +543,7 @@ pub async fn pull(f: &Forge, project: &str, number: u64) -> Result<PullDetail> {
         merge,
         methods: methods.into_iter().filter(|m| m.0).map(|m| m.1).collect(),
         can_delete_source,
+        from_fork,
         refs,
         ci: CiPlace {
             project: project.to_owned(),

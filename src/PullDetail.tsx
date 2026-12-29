@@ -8,12 +8,16 @@ import { ago, type Key, useText } from "./i18n";
 import { Markdown } from "./Markdown";
 import { Meta } from "./Meta";
 import { type PatchLine, parsePatch } from "./patch";
-import { ErrorNote, Note, useLogin, WebLink } from "./ui";
+import { ErrorNote, Icon, Note, useLogin, WebLink } from "./ui";
 
 interface Props {
   link: Link;
   number: number;
   onBack: () => void;
+  /** Missing where there is no local repository. */
+  onTake?: (pull: Detail, stash: boolean) => Promise<string>;
+  /** The local repository is in use. */
+  busy?: boolean;
   /** After a merge or a change of state, so lists and local branches can follow. */
   onChange?: () => void;
 }
@@ -21,7 +25,7 @@ interface Props {
 /** The server works out in the background whether merging is possible. */
 const CHECK_AGAIN = [2000, 4000, 8000, 15_000];
 
-export function PullDetail({ link, number, onBack, onChange }: Props) {
+export function PullDetail({ link, number, onBack, onTake, busy: localBusy, onChange }: Props) {
   const { t, language } = useText();
   const me = useLogin(link);
   const [pull, setPull] = useState<Detail | null>(null);
@@ -117,6 +121,7 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
   }
 
   const sign = link.kind === "gitlab" ? "!" : "#";
+  const take = (stash: boolean) => void act(async () => t("pullTaken", { name: await onTake!(pull, stash) }));
   const say = (body: string, place: Place | null) => act(() => api.addNote(link, number, body, place));
   const lineNotes = notes.filter((n) => n.path !== null);
   const setOpen = (open: boolean) =>
@@ -130,6 +135,13 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
       <header className="pull-head">
         <div className="bar">
           {back}
+          <span className="grow" />
+          {onTake && pull.state === "open" && (
+            <button disabled={busy || localBusy} title={t("takePullHelp")} onClick={() => take(false)}>
+              <Icon name="branch" />
+              {t("takePull")}
+            </button>
+          )}
           <WebLink url={pull.url}>{t("openInBrowser")}</WebLink>
         </div>
         <h2>
@@ -155,7 +167,15 @@ export function PullDetail({ link, number, onBack, onChange }: Props) {
           </button>
         </div>
       </header>
-      {error && <ErrorNote error={error} />}
+      {error && (
+        <ErrorNote error={error}>
+          {error.kind === "overwrite" && (
+            <button disabled={busy || localBusy} onClick={() => take(true)}>
+              {t("stashAndSwitch")}
+            </button>
+          )}
+        </ErrorNote>
+      )}
       {message && (
         <Note text={message}>
           <button onClick={() => setMessage(null)}>{t("ok")}</button>

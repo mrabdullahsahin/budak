@@ -15,6 +15,7 @@ mod hard_cases;
 mod history;
 mod rebase;
 mod remote;
+mod request;
 #[cfg(test)]
 mod safety;
 mod secrets;
@@ -49,6 +50,7 @@ fn main() {
             commands::commit,
             commands::pull,
             commands::push,
+            commands::push_branch,
             commands::discard,
             commands::discard_lines,
             commands::list_discarded,
@@ -84,6 +86,10 @@ fn main() {
             commands::restore_stash,
             commands::set_check_updates,
             commands::newer_version,
+            commands::request_start,
+            commands::request_content,
+            commands::take_pull,
+            commands::create_pull,
             commands::get_inbox,
             commands::list_issues,
             commands::get_issue,

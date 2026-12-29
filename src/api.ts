@@ -291,6 +291,35 @@ export interface Pull {
   url: string;
 }
 
+/** What a new request can be made of, as far as this computer knows. */
+export interface RequestStart {
+  /** The current branch, and its name on the server. Null if it is not pushed to this project. */
+  branch: string | null;
+  source: string | null;
+  published: boolean;
+  /** Commits of the current branch that the server does not have. */
+  unpushed: number;
+  /** Branches on the server, latest work first. */
+  branches: string[];
+  /** Where requests usually go. */
+  target: string | null;
+}
+
+/** With just one commit, its message describes the request. */
+export interface RequestContent {
+  commits: number;
+  title: string;
+  body: string;
+}
+
+export interface NewPull {
+  source: string;
+  target: string;
+  title: string;
+  body: string;
+  draft: boolean;
+}
+
 export type ReviewState = "requested" | "commented" | "approved" | "changes";
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type Verdict = "approve" | "changes" | "withdraw";
@@ -311,6 +340,8 @@ export interface PullDetail extends Pull, Edited {
   /** Empty without permission to merge. */
   methods: MergeMethod[];
   canDeleteSource: boolean;
+  /** The source branch is in another project. */
+  fromFork: boolean;
   refs: DiffRefs;
   /** Where its CI results are; on GitLab, a fork runs its own. */
   ci: { project: string; sha: string; result: Check | null };
@@ -435,6 +466,8 @@ export const api = {
   blame: (path: string, file: string) => invoke<Blame>("blame", { path, file }),
   pullBranch: (path: string, mode: PullMode) => invoke<Outcome>("pull", { path, mode }),
   push: (path: string) => invoke<void>("push", { path }),
+  /** Pushes only if `branch` is still the current one. */
+  pushBranch: (path: string, branch: string) => invoke<void>("push_branch", { path, branch }),
   branches: (path: string) => invoke<Branch[]>("list_branches", { path }),
   /** Creates it and switches to it. `stash` puts uncommitted work aside first. */
   createBranch: (path: string, name: string, start: string | null, stash: boolean) =>
@@ -469,6 +502,13 @@ export const api = {
   edit: (link: Link, number: number, pull: boolean, edit: Edit) =>
     invoke<Edited>("edit_item", { link, number, pull, edit }),
   pulls: (link: Link, state: StateFilter, page: number) => invoke<Page<Pull>>("list_pulls", { link, state, page }),
+  requestStart: (path: string, link: Link) => invoke<RequestStart>("request_start", { path, link }),
+  requestContent: (path: string, link: Link, source: string, target: string) =>
+    invoke<RequestContent>("request_content", { path, link, source, target }),
+  createPull: (link: Link, pull: NewPull) => invoke<Pull>("create_pull", { link, new: pull }),
+  /** Switches to the branch of a request as it is shown, and resolves to its local name. */
+  takePull: (path: string, link: Link, { number, source, fromFork, headSha }: PullDetail, stash: boolean) =>
+    invoke<string>("take_pull", { path, link, wanted: { number, source, fromFork, head: headSha }, stash }),
   pull: (link: Link, number: number) => invoke<PullDetail>("get_pull", { link, number }),
   notes: (link: Link, number: number) => invoke<Note[]>("list_notes", { link, number }),
   addNote: (link: Link, number: number, body: string, place: Place | null) =>

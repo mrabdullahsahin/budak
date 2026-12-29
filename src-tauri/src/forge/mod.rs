@@ -97,6 +97,15 @@ impl<T: Clone + PartialEq> Difference<T> {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct NewPull {
+    pub source: String,
+    pub target: String,
+    pub title: String,
+    pub body: String,
+    pub draft: bool,
+}
+
 /// Only what is present gets changed.
 #[derive(Debug, Default, Deserialize)]
 pub struct Edit {
@@ -187,6 +196,8 @@ pub struct PullDetail {
     pub methods: Vec<MergeMethod>,
     /// The source branch can be deleted: it is in the same project and is not the main branch.
     pub can_delete_source: bool,
+    /// The source branch is in another project.
+    pub from_fork: bool,
     pub refs: DiffRefs,
     pub ci: CiPlace,
 }
@@ -403,6 +414,21 @@ impl Forge {
         dispatch!(self, open_items(project))
     }
 
+    /// Can name a branch that does not exist if the project has no commits yet.
+    pub async fn default_branch(&self, project: &str) -> Result<Option<String>> {
+        dispatch!(self, default_branch(project))
+    }
+
+    /// Both branches have to be in `project`.
+    pub async fn create_pull(&self, project: &str, new: &NewPull) -> Result<Pull> {
+        dispatch!(self, create_pull(project, new)).map_err(|e| {
+            // GitLab answers 409 if there is a request for this branch already.
+            let is_refusal = matches!(e.message.get(..3), Some("400" | "409" | "422"));
+            let kind = if is_refusal { Kind::Refused } else { e.kind };
+            AppError::new(kind, e.message)
+        })
+    }
+
     pub async fn pull(&self, project: &str, number: u64) -> Result<PullDetail> {
         dispatch!(self, pull(project, number))
     }
@@ -546,14 +572,31 @@ pub async fn send(req: RequestBuilder) -> Result<Response> {
 
 /// GitHub keeps the actual reason in `errors`, next to a message that only repeats the status.
 fn explanation(answer: &serde_json::Value) -> String {
-    let text = |v: &serde_json::Value| match v {
-        serde_json::Value::String(s) => s.clone(),
-        v => (v.get("message").and_then(|m| m.as_str())).map_or_else(|| v.to_string(), str::to_owned),
-    };
-    let main = answer.get("message").or_else(|| answer.get("error")).map(text);
-    let more = answer.get("errors").and_then(|e| e.as_array());
-    let more = more.into_iter().flatten().map(text);
+    let main = answer.get("message").or_else(|| answer.get("error")).map(reason);
+    let more = answer.get("errors").map(reason);
     main.into_iter().chain(more).collect::<Vec<_>>().join("\n")
+}
+
+/// Reasons come as text, as lists, as `{"message": …}`, as `{"field": …, "code": …}` or, on
+/// GitLab, grouped by field.
+fn reason(v: &serde_json::Value) -> String {
+    use serde_json::Value;
+    let text = |key: &str| v.get(key).and_then(Value::as_str);
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(all) => all.iter().map(reason).collect::<Vec<_>>().join("\n"),
+        Value::Object(fields) => match (text("message"), text("field"), text("code")) {
+            (Some(message), ..) => message.to_owned(),
+            (None, Some(field), Some(code)) => format!("{field}: {code}"),
+            _ => {
+                let lines = fields
+                    .iter()
+                    .map(|(name, why)| format!("{name}: {}", reason(why)));
+                lines.collect::<Vec<_>>().join("\n")
+            }
+        },
+        other => other.to_string(),
+    }
 }
 
 /// Statuses that mean something more specific when reviewing or merging. GitLab even answers

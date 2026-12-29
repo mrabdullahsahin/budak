@@ -288,6 +288,10 @@ button.sign:hover:enabled { background: light-dark(#00000024, #ffffff2b); }
 .form .segmented { justify-self: start; }
 .form label { display: grid; gap: 4px; font-weight: 600; }
 .form label > * { font-weight: 400; }
+.from-to { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.from-to select { width: 100%; min-width: 0; border: 1px solid var(--line); }
+.from-to + p { min-height: 1.45em; }
+.form .check { display: flex; justify-self: start; font-weight: 400; }
 .form small { color: var(--quiet); font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 .warning { color: var(--amber); }

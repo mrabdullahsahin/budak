@@ -10,8 +10,11 @@ use std::{
 use crate::{
     aside, branches, conflict,
     error::{Kind, Result},
+    forge::ForgeKind,
     git::{self, tests::git as run_git},
-    history, rebase, stash, undo,
+    history, rebase,
+    request::{self, Wanted},
+    stash, undo,
     work::{self, tests::team, PullMode},
 };
 
@@ -78,6 +81,8 @@ struct World {
     count: u32,
     /// A branch that changed the same lines as the user.
     rival: Option<String>,
+    /// What the colleague asked to merge, as the user last saw it.
+    requests: Vec<Wanted>,
 }
 
 impl World {
@@ -107,6 +112,55 @@ impl World {
         run_git(&veli, &["add", "-f", file]);
         run_git(&veli, &["commit", "-qm", "veli"]);
         run_git(&veli, &["push", "-q"]);
+    }
+
+    /// Someone else opens a request, or adds to one, or starts it over.
+    fn request(&mut self) {
+        let veli = self.veli.clone();
+        let old = match self.requests.len() {
+            // Few, so that the user meets the same one again.
+            0 | 1 => self
+                .requests
+                .len()
+                .checked_sub(1)
+                .filter(|_| self.random.below(2) == 0),
+            n => Some(self.random.below(n)),
+        };
+        let number = old.unwrap_or(self.requests.len());
+        let from_fork = old.map_or_else(|| self.random.below(3) == 0, |at| self.requests[at].from_fork);
+        let source = format!("istek-{number}");
+        let place = if from_fork {
+            format!("refs/pull/{number}/head")
+        } else {
+            format!("refs/heads/{source}")
+        };
+        let from = match old {
+            Some(_) if self.random.below(2) == 0 => place.as_str(),
+            _ => "refs/heads/main",
+        };
+        run_git(&veli, &["fetch", "-q", "origin", from]);
+        run_git(&veli, &["switch", "-q", "--force", "--detach", "FETCH_HEAD"]);
+        let file = self.write(&veli);
+        run_git(&veli, &["add", "-f", file]);
+        run_git(&veli, &["commit", "-qm", "istek"]);
+        run_git(
+            &veli,
+            &["push", "-q", "--force", "origin", &format!("HEAD:{place}")],
+        );
+        let head = git::run_text(&veli, &["rev-parse", "HEAD"]).unwrap();
+        run_git(&veli, &["switch", "-q", "--force", "main"]);
+        let wanted = Wanted {
+            number: number as u64,
+            source,
+            from_fork,
+            head: head.trim().to_owned(),
+        };
+        match old {
+            // Sometimes the user still looks at the old state.
+            Some(_) if self.random.below(4) == 0 => {}
+            Some(at) => self.requests[at] = wanted,
+            None => self.requests.push(wanted),
+        }
     }
 
     /// The user changes the same lines on two branches, which merging or rebasing has to solve.
@@ -186,7 +240,7 @@ impl World {
         let choice = match self.random.below(3) {
             // Right after both sides changed, they should meet.
             0 if self.rival.is_some() => *self.random.pick(&[16, 18, 21]),
-            _ => self.random.below(28),
+            _ => self.random.below(31),
         };
         match choice {
             14 => (
@@ -262,6 +316,19 @@ impl World {
                     None => Ok(()),
                 }
             }),
+            28..=30 => ("take", {
+                if self.requests.is_empty() {
+                    return ("take", Ok(()));
+                }
+                let stash = self.random.below(3) == 0;
+                let wanted = self.random.pick(&self.requests);
+                let go = || request::take(&ali, "origin", ForgeKind::Github, wanted);
+                if stash {
+                    branches::after_stashing(&ali, go).map(drop)
+                } else {
+                    go().map(drop)
+                }
+            }),
             0 => ("stage", {
                 let files: Vec<String> = (work::changes(&ali).unwrap().unstaged.into_iter())
                     .map(|c| c.path)
@@ -318,8 +385,10 @@ fn no_sequence_of_actions_loses_work() {
     let mut done = std::collections::BTreeMap::<&str, u32>::new();
     let mut refused = HashSet::new();
     // One run takes about a minute. `BUDAK_SEEDS=25 cargo test safety` searches much further.
-    let seeds = std::env::var("BUDAK_SEEDS").map_or(1, |n| n.parse().unwrap());
-    for seed in 1..=seeds {
+    // With `BUDAK_FROM=26` it starts there, so that several can run side by side.
+    let number = |name: &str| std::env::var(name).map_or(1, |n| n.parse::<u64>().unwrap());
+    let (from, seeds) = (number("BUDAK_FROM"), number("BUDAK_SEEDS"));
+    for seed in from..from + seeds {
         let (_root, ali, veli) = team();
         fs::write(ali.join(".gitignore"), "*.env\n").unwrap();
         for file in &FILES[..2] {
@@ -334,6 +403,7 @@ fn no_sequence_of_actions_loses_work() {
             random: Random(seed),
             count: 0,
             rival: None,
+            requests: Vec::new(),
         };
         let mut trail = Vec::new();
         for _ in 0..60 {
@@ -343,6 +413,9 @@ fn no_sequence_of_actions_loses_work() {
             }
             if world.random.below(6) == 0 {
                 world.colleague();
+            }
+            if world.random.below(6) == 0 {
+                world.request();
             }
             if world.random.below(6) == 0 {
                 world.diverge();
@@ -357,6 +430,7 @@ fn no_sequence_of_actions_loses_work() {
                 "redo",
                 "reset",
                 "switch",
+                "take",
                 "create",
                 "rebase onto",
                 "resume",
@@ -364,6 +438,8 @@ fn no_sequence_of_actions_loses_work() {
             ];
             if started && history::progress(&ali).unwrap().is_none() && !moves.contains(&name) {
                 let now = commits(&ali, &["HEAD"]);
+                // A colleague may have replaced some, which a pull brings to light.
+                let shared = &shared & &commits(&ali, &["--remotes"]);
                 assert!(
                     shared.is_subset(&now),
                     "seed {seed}: {name} rewrote after {trail:?}"
@@ -396,7 +472,7 @@ fn no_sequence_of_actions_loses_work() {
     }
     // The test is worth something only if all of this really happened.
     if seeds >= 15 {
-        assert_eq!(done.len(), 26, "{done:?}");
+        assert_eq!(done.len(), 27, "{done:?}");
         for name in ["solve", "resume", "abort"] {
             assert!(done[name] >= seeds as u32, "{name} is too rare: {done:?}");
         }
@@ -408,6 +484,8 @@ fn no_sequence_of_actions_loses_work() {
             "Unfinished",
             "Shared",
             "NoLongerFits",
+            "BranchDiffers",
+            "HeadMoved",
         ] {
             assert!(refused.contains(kind), "{kind} never happened: {refused:?}");
         }

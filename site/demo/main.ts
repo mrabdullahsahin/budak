@@ -1,6 +1,6 @@
 import type {
   Area, Blame, Branch, Change, Check, CheckState, Config, Discarded, Edit, FileDiff, FileVersion, InboxItem, Issue, Link, Note,
-  OwnCommit, PlanStep, Progress, Pull, PullDetail, Solution, Stash, Steps, Summary, UndoStep,
+  NewPull, OwnCommit, PlanStep, Progress, Pull, PullDetail, RequestContent, RequestStart, Solution, Stash, Steps, Summary, UndoStep,
 } from "../../src/api";
 import repos from "./repos.json";
 
@@ -73,6 +73,7 @@ const pulls: PullDetail[] = (
   number, title, author, source, draft, body, state: "open", target: "main", headSha: shaOf(source), url: "",
   createdAt: hoursAgo(hours + 20), updatedAt: hoursAgo(hours), labels: [label.feature], assignees: [], milestone: null,
   reviewers: review ? [{ login: review === "requested" ? "you" : "elif", state: review }] : [],
+  fromFork: false,
   merge: draft ? "draft" : "ready", methods: ["merge", "squash"], canDeleteSource: true, refs: { base: "b", start: "s", head: shaOf(source) },
   ci: { project: repos[0]!.project, sha: shaOf(source), result: null },
 }));
@@ -536,6 +537,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     upstreams.get(r.name)!.set(r.branch, 0);
     done();
   }, 700)),
+  push_branch: (a) => commands.push!(a),
   list_branches: (a): Branch[] => {
     const r = repo(a.path);
     const known = upstreams.get(r.name)!;
@@ -694,6 +696,48 @@ const commands: Record<string, (args: Args) => unknown> = {
     items: isMain(projectOf(a)) ? pulls.filter((p) => (p.state === "open") === (a.state === "open")) : [], next: null,
   }),
   get_pull: (a) => pullOf(a),
+  request_start: (a): RequestStart => {
+    const r = repo(a.path);
+    const known = upstreams.get(r.name)!;
+    return {
+      branch: r.branch, source: r.branch, published: known.has(r.branch), unpushed: known.has(r.branch) ? r.ahead : 0,
+      branches: [...new Set(["main", ...known.keys(), ...(serverOnly.get(r.name) ?? [])])], target: "main",
+    };
+  },
+  request_content: (a): RequestContent => {
+    const r = repo(a.path);
+    const reach = (name: unknown) => {
+      const seen = new Set<string>();
+      const queue = [tipOf(r, String(name))?.sha];
+      for (let next = queue.pop(); next; next = queue.pop()) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        queue.push(...(r.commits.find((c) => c.sha === next)?.parents ?? []));
+      }
+      return seen;
+    };
+    const old = reach(a.target);
+    const fresh = [...reach(a.source)].filter((sha) => !old.has(sha));
+    const only = fresh.length === 1 ? r.commits.find((c) => c.sha === fresh[0])! : null;
+    return { commits: fresh.length, title: only?.subject ?? "", body: "" };
+  },
+  create_pull: (a) => {
+    const { source, target, title, body, draft } = a.new as NewPull;
+    if (pulls.some((p) => p.state === "open" && p.source === source)) return fail("refused", `A request already exists for ${source}.`);
+    const r = repos.find((x) => x.project === projectOf(a))!;
+    const sha = tipOf(r, source)?.sha ?? "";
+    const pull: PullDetail = {
+      ...pulls[0]!, number: Math.max(...pulls.map((p) => p.number), 48) + 1, title, body, draft, source, target, author: "you", state: "open",
+      headSha: sha, createdAt: hoursAgo(0), updatedAt: hoursAgo(0), labels: [], reviewers: [], merge: draft ? "draft" : "ready",
+      refs: { base: "b", start: "s", head: sha }, ci: { project: r.project, sha, result: null },
+    };
+    pulls.unshift(pull);
+    return pull;
+  },
+  take_pull: (a) => {
+    const { source } = a.wanted as { source: string };
+    return Promise.resolve(commands.switch_branch!({ path: a.path, name: source, remote: false, stash: a.stash })).then(() => source);
+  },
   list_notes: (a) => notes.get(a.number) ?? [],
   add_note: (a) => {
     const place = a.place as { path: string; oldLine: number | null; newLine: number | null } | null;

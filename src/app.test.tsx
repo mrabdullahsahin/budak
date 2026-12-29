@@ -862,3 +862,645 @@ test("shows the history of a file and who wrote each line", async () => {
   expect(all(".pull-head")).toHaveLength(0);
   expect(shown(".tabs button")[0]).toBe("Changes 2");
 });
+
+const newPull = async () => {
+  await click("requests", "[role=tab]");
+  await click("New request");
+};
+const field = (selector: string) => document.querySelector<HTMLInputElement>(`.new-pull ${selector}`)!;
+const formButton = (text: string) => find(text, ".new-pull button") as HTMLButtonElement;
+const picker = (label: string) => find(label, ".from-to label").querySelector("select")!;
+const pickBranch = async (label: string, name: string) => {
+  const select = picker(label);
+  expect([...select.options].map((o) => o.text)).toContain(name);
+  await act(async () => {
+    select.value = name;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await wait();
+};
+const refocus = async () => {
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await wait();
+};
+/** A promise that the test settles when it wants to. */
+function hold<T = undefined>() {
+  let release!: (value: T) => void;
+  const held = new Promise<T>((done) => (release = done));
+  return { held, release: async (value: T) => (await act(async () => release(value)), await wait()) };
+}
+
+const started = {
+  branch: "feature/x" as string | null, source: "feature/x" as string | null, published: true, unpushed: 0,
+  branches: ["main", "feature/x", "feature/labels"], target: "main" as string | null,
+};
+const texts: Record<string, { commits: number; title: string; body: string }> = {
+  "feature/x": { commits: 1, title: "feat: x", body: "Why x." },
+  "feature/labels": { commits: 1, title: "feat: labels", body: "Why labels." },
+};
+/** Answers what the form asks for. A push succeeds, and the server has the branch afterwards. */
+function requestOf(start: Partial<typeof started> = {}, own: (name: string, args: Record<string, unknown>) => unknown = () => undefined) {
+  let now = { ...started, ...start };
+  return intercept((name, args) => {
+    const answer = own(name, args);
+    if (answer !== undefined) return answer;
+    if (name === "request_start") return { ...now }; // a new object each time, as from the real bridge
+    if (name === "request_content") return texts[String(args.source)] ?? { commits: 3, title: "", body: "" };
+    if (name !== "push_branch") return undefined;
+    now = { ...now, published: true, unpushed: 0 };
+    return Promise.resolve(null);
+  });
+}
+
+test("makes a request of a new branch: pushes it first, then creates and opens it", async () => {
+  await open();
+  await click("Branches", ".branch");
+  await type(".branch-find input", "feature/minimum");
+  await enter(".branch-find input");
+  await click("Stage all");
+  await type("textarea", "feat: minimum");
+  await click("Commit 2 files");
+  const order: string[] = [];
+  const sent = intercept((name) => {
+    if (name === "push_branch" || name === "create_pull") order.push(name);
+    return undefined;
+  });
+  await newPull();
+  expect([picker("From").value, picker("Into").value]).toEqual(["feature/minimum", "main"]);
+  expect(field("input").value).toBe("feat: minimum");
+  expect(shown(".new-pull p")).toEqual(["Brings in 1 commit.", expect.stringContaining("feature/minimum is not on the server yet. It is pushed first.")]);
+  await click("Push and create request");
+  // The push of the demo takes a while.
+  expect(order).toEqual(["push_branch"]);
+  await wait(800);
+  expect(order).toEqual(["push_branch", "create_pull"]);
+  expect(sent("push_branch")[0]).toEqual({ path: "~/code/warehouse-api", branch: "feature/minimum" });
+  expect(sent("create_pull")[0]).toEqual({
+    link: { accountId: "gitlab", kind: "gitlab", project: "platform/warehouse/warehouse-api" },
+    new: { source: "feature/minimum", target: "main", title: "feat: minimum", body: "", draft: false },
+  });
+  expect(all(".new-pull")).toHaveLength(0);
+  expect(document.querySelector(".pull h2")!.textContent).toBe("feat: minimum !49");
+  await click("Back to list");
+  expect(shown(".rows li")[0]).toContain("feature/minimum → main");
+  // The local branch follows the one on the server now.
+  expect(shown("button")).not.toContain("Publish branch");
+});
+
+test("pushes only commits the server does not have", async () => {
+  await open();
+  const sent = requestOf({ unpushed: 2 });
+  await newPull();
+  expect(shown(".new-pull p")[1]).toContain("2 commits are not on the server yet. They are pushed first.");
+  // Another branch is requested as the server has it.
+  await pickBranch("From", "feature/labels");
+  expect(shown(".new-pull p")).toEqual(["Brings in 1 commit."]);
+  await click("Create request");
+  expect(sent("push_branch")).toEqual([]);
+  expect(sent("create_pull")[0]!.new).toMatchObject({ source: "feature/labels", title: "feat: labels" });
+
+  await click("Back to list");
+  await wait(750); // the list was followed by a fetch
+  await newPull();
+  await click("Push and create request");
+  // The name on this computer is what is pushed.
+  expect(sent("push_branch").map((a) => a.branch)).toEqual(["feature/x"]);
+  expect(sent("create_pull")).toHaveLength(2);
+});
+
+test("a published branch is not pushed, and a draft is created as one", async () => {
+  await open();
+  const sent = requestOf();
+  await newPull();
+  await act(async () => field("input[type=checkbox]").click());
+  await click("Create request");
+  expect(sent("push_branch")).toEqual([]);
+  expect(sent("create_pull")[0]!.new).toEqual({ source: "feature/x", target: "main", title: "feat: x", body: "Why x.", draft: true });
+  expect(shown(".pull .state")[0]).toBe("Draft");
+});
+
+test("the text follows the branch until it is edited", async () => {
+  await open();
+  const sent = requestOf();
+  await newPull();
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: x", "Why x."]);
+  await pickBranch("From", "feature/labels");
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: labels", "Why labels."]);
+  // Each part on its own.
+  await type(".new-pull input", "  My title ");
+  await pickBranch("From", "feature/x");
+  expect([field("input").value, field("textarea").value]).toEqual(["  My title ", "Why x."]);
+  await type(".new-pull textarea", "");
+  await refocus();
+  await pickBranch("From", "feature/labels");
+  expect([field("input").value, field("textarea").value]).toEqual(["  My title ", ""]);
+  expect(picker("From").value).toBe("feature/labels");
+  await click("Create request");
+  expect(sent("create_pull")[0]!.new).toMatchObject({ source: "feature/labels", title: "My title", body: "" });
+});
+
+test("several commits suggest no title, and none is not accepted", async () => {
+  await open();
+  const sent = requestOf({ branch: null, source: null, branches: ["main", "feature/reports"] });
+  await newPull();
+  await pickBranch("From", "feature/reports");
+  expect(shown(".new-pull p")).toEqual(["Brings in 3 commits."]);
+  expect(field("input").value).toBe("");
+  await type(".new-pull input", "   ");
+  expect(formButton("Create request").disabled).toBe(true);
+  await act(async () => field("input").form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await wait();
+  expect(sent("create_pull")).toEqual([]);
+});
+
+test("a failed push creates nothing and keeps the text", async () => {
+  await open();
+  const sent = requestOf({ unpushed: 1 }, (name) => (name === "push_branch" ? refuse("rejected", "fetch first") : undefined));
+  await newPull();
+  await type(".new-pull input", "My title");
+  await type(".new-pull textarea", "My words");
+  await click("Push and create request");
+  expect(shown(".new-pull .error code")).toEqual(["fetch first"]);
+  expect(all(".error"), "it is reported once").toHaveLength(1);
+  expect(sent("create_pull")).toEqual([]);
+  expect([field("input").value, field("textarea").value]).toEqual(["My title", "My words"]);
+  expect(formButton("Push and create request").disabled).toBe(false);
+});
+
+test("what was pushed is not pushed again when creating failed", async () => {
+  await open();
+  let broken = true;
+  const sent = requestOf({ published: false }, (name) => (name === "create_pull" && broken ? refuse("network", "offline") : undefined));
+  await newPull();
+  await type(".new-pull textarea", "My words");
+  await click("Push and create request");
+  expect(shown(".new-pull .error code")).toEqual(["offline"]);
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: x", "My words"]);
+  expect(all(".pull")).toHaveLength(0);
+  await refocus();
+  expect(field("textarea").value).toBe("My words");
+  broken = false;
+  await click("Create request");
+  expect(sent("push_branch")).toHaveLength(1);
+  expect(sent("create_pull")).toHaveLength(2);
+  expect(sent("create_pull")[1]).toEqual(sent("create_pull")[0]);
+  expect(document.querySelector(".pull h2")!.textContent).toContain("feat: x");
+});
+
+test("what is being sent stays as it was agreed to", async () => {
+  await open();
+  const push = hold<null>();
+  const content = hold<unknown>();
+  const { held, release } = hold();
+  let pushing = false;
+  const sent = requestOf({ unpushed: 1 }, (name) => {
+    if (name === "push_branch") return (pushing = true), push.held;
+    if (name === "create_pull") return held.then(() => refuse("network", "offline"));
+    return name === "request_content" && pushing ? content.held : undefined;
+  });
+  await newPull();
+  const text = () => [field("input").value, field("textarea").value];
+  await click("Push and create request");
+  // The repository is in use, but by this very push.
+  expect(shown(".new-pull p").join()).not.toContain("Something is not finished yet");
+  expect(text()).toEqual(["feat: x", "Why x."]);
+  // The push reads the repository again, first without an answer and then with another one.
+  await push.release(null);
+  expect(sent("create_pull")[0]!.new).toMatchObject({ title: "feat: x", body: "Why x." });
+  expect(text()).toEqual(["feat: x", "Why x."]);
+  await content.release({ commits: 2, title: "other", body: "other" });
+  expect(text()).toEqual(["feat: x", "Why x."]);
+  await release(undefined);
+  expect(shown(".new-pull .error code")).toEqual(["offline"]);
+});
+
+test("after a refusal, only what was typed stays when another branch is chosen", async () => {
+  await open();
+  requestOf({}, (name) => (name === "create_pull" ? refuse("refused", "exists already") : undefined));
+  await newPull();
+  await click("Create request");
+  expect(shown(".new-pull .error code")).toEqual(["exists already"]);
+  await pickBranch("From", "feature/labels");
+  expect(all(".error"), "it was about the other branch").toHaveLength(0);
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: labels", "Why labels."]);
+  await type(".new-pull textarea", "My words");
+  await click("Create request");
+  await pickBranch("From", "feature/x");
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: x", "My words"]);
+});
+
+test("a default branch that is not known here is not suggested", async () => {
+  await open();
+  const sent = requestOf({ target: "trunk" });
+  await newPull();
+  expect(picker("Into").selectedOptions[0]!.text).toBe("Choose a branch");
+  expect([picker("From").value, picker("Into").value]).toEqual(["feature/x", ""]);
+  expect(sent("request_content")).toEqual([]);
+  expect(all(".error")).toHaveLength(0);
+  expect(formButton("Create request").disabled).toBe(true);
+  await pickBranch("Into", "main");
+  expect(sent("request_content").every((a) => a.target === "main")).toBe(true);
+  expect(formButton("Create request").disabled).toBe(false);
+});
+
+test("needs two branches with something between them", async () => {
+  await open();
+  const sent = requestOf({}, (name, a) =>
+    name === "request_content" && a.target === "feature/labels" ? { commits: 0, title: "", body: "" } : undefined,
+  );
+  await newPull();
+  await type(".new-pull input", "My title");
+  await pickBranch("Into", "feature/labels");
+  expect(shown(".new-pull p")).toEqual([expect.stringContaining("There are no new commits between these branches.")]);
+  expect(formButton("Create request").disabled).toBe(true);
+  const asked = sent("request_content").length;
+  await pickBranch("From", "feature/labels");
+  expect(shown(".new-pull p")).toEqual(["Choose two different branches."]);
+  expect(formButton("Create request").disabled).toBe(true);
+  expect(sent("request_content"), "there is nothing to ask about").toHaveLength(asked);
+  await pickBranch("Into", "main");
+  expect(formButton("Create request").disabled).toBe(false);
+});
+
+test("suggests no branch on main or without a branch", async () => {
+  await open();
+  await newPull();
+  expect([picker("From").value, picker("Into").value]).toEqual(["", "main"]);
+  expect(picker("From").selectedOptions[0]!.text).toBe("Choose a branch");
+  expect(shown(".new-pull p")).toEqual([""]);
+  expect(formButton("Create request").disabled).toBe(true);
+  await click("Cancel");
+  const sent = requestOf({ branch: null, source: null, published: false });
+  await newPull();
+  expect(picker("From").value).toBe("");
+  await pickBranch("From", "feature/labels");
+  await click("Create request");
+  expect(sent("push_branch")).toEqual([]);
+  expect(sent("create_pull")[0]!.new).toMatchObject({ source: "feature/labels", target: "main" });
+});
+
+test("a project without a default branch leaves the choice open", async () => {
+  await open();
+  const sent = requestOf({ target: null });
+  await newPull();
+  expect([picker("From").value, picker("Into").value]).toEqual(["feature/x", ""]);
+  expect(sent("request_content")).toEqual([]);
+  await type(".new-pull input", "My title");
+  expect(formButton("Create request").disabled).toBe(true);
+  await pickBranch("Into", "main");
+  await click("Create request");
+  expect(sent("create_pull")[0]!.new).toMatchObject({ source: "feature/x", target: "main", title: "My title" });
+});
+
+test("sending twice creates one request, and nothing can be changed meanwhile", async () => {
+  await open();
+  const { held, release } = hold();
+  const push = hold<null>();
+  const sent = requestOf({ unpushed: 1 }, (name) =>
+    name === "push_branch" ? push.held : name === "create_pull" ? held.then(() => refuse("network", "offline")) : undefined,
+  );
+  await newPull();
+  const { form } = field("input");
+  const submit = () => act(async () => void form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await submit();
+  await submit();
+  expect(sent("push_branch")).toHaveLength(1);
+  const fields = [...form!.elements] as HTMLInputElement[];
+  expect(fields.length).toBeGreaterThan(6);
+  expect(fields.every((f) => f.disabled)).toBe(true);
+  await push.release(null);
+  await submit();
+  expect(sent("push_branch")).toHaveLength(1);
+  expect(sent("create_pull")).toHaveLength(1);
+  await release(undefined);
+  expect(([...form!.elements] as HTMLInputElement[]).some((f) => f.disabled)).toBe(false);
+});
+
+test("cancelling a request sends nothing and starts afresh", async () => {
+  await open();
+  const sent = requestOf({ unpushed: 1 });
+  await newPull();
+  expect((find("New request") as HTMLButtonElement).disabled).toBe(true);
+  await type(".new-pull input", "My title");
+  await click("Cancel");
+  expect(all(".new-pull")).toHaveLength(0);
+  expect([...sent("push_branch"), ...sent("create_pull")]).toEqual([]);
+  await click("New request");
+  expect(field("input").value).toBe("feat: x");
+});
+
+test("a slow answer for an earlier choice of branch is ignored", async () => {
+  await open();
+  const slow = hold<unknown>();
+  requestOf({}, (name, a) => (name === "request_content" && a.source === "feature/x" ? slow.held : undefined));
+  await newPull();
+  expect(formButton("Create request").disabled, "not before the commits are known").toBe(true);
+  await pickBranch("From", "feature/labels");
+  expect(field("input").value).toBe("feat: labels");
+  await slow.release({ commits: 9, title: "old", body: "old" });
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: labels", "Why labels."]);
+  expect(shown(".new-pull p")).toEqual(["Brings in 1 commit."]);
+});
+
+test("a late failure for an earlier choice of branch is ignored", async () => {
+  await open();
+  const slow = hold();
+  requestOf({}, (name, a) =>
+    name === "request_content" && a.source === "feature/x" ? slow.held.then(() => refuse("git", "old")) : undefined,
+  );
+  await newPull();
+  await pickBranch("From", "feature/labels");
+  await slow.release(undefined);
+  expect(all(".error")).toHaveLength(0);
+  expect(formButton("Create request").disabled).toBe(false);
+});
+
+test("a request created after leaving the screen opens nothing, but is in the list", async () => {
+  await open();
+  const { held, release } = hold();
+  requestOf();
+  const real = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args, options) => {
+    if (name === "create_pull") await held;
+    return real(name, args, options);
+  };
+  await newPull();
+  await click("Create request");
+  await click("History", "[role=tab]");
+  await release(undefined);
+  expect(all(".commit").length).toBeGreaterThan(8);
+  expect(all(".pull, .error")).toHaveLength(0);
+  await click("requests", "[role=tab]");
+  expect(all(".new-pull")).toHaveLength(0);
+  expect(shown(".rows li")[0]).toContain("feat: x");
+});
+
+test("a request created while another one is read does not replace it", async () => {
+  await open();
+  const { held, release } = hold();
+  const sent = requestOf({}, (name) => (name === "create_pull" ? held.then(() => ({ number: 27 })) : undefined));
+  await newPull();
+  await click("Create request");
+  await click("Export reports", ".rows button");
+  await release(undefined);
+  expect(sent("create_pull")).toHaveLength(1);
+  expect(document.querySelector(".pull h2")!.textContent).toContain("Export reports");
+  // Otherwise the form would still be there, ready to create it again.
+  await click("Back to list");
+  expect(all(".new-pull")).toHaveLength(0);
+});
+
+test("looking at another request keeps what was typed", async () => {
+  await open();
+  requestOf();
+  await newPull();
+  await type(".new-pull input", "Mine");
+  await click("Export reports", ".rows button");
+  await click("Back to list");
+  expect([field("input").value, field("textarea").value]).toEqual(["Mine", "Why x."]);
+  await click("Cancel");
+  expect(document.activeElement).toBe(find("New request"));
+});
+
+test("the form does not go blank while the repository is read again", async () => {
+  await open();
+  let slow: ReturnType<typeof hold<unknown>> | null = null;
+  requestOf({}, (name) => (name === "request_content" && slow ? slow.held : undefined));
+  await newPull();
+  slow = hold<unknown>();
+  await refocus();
+  expect([field("input").value, field("textarea").value]).toEqual(["feat: x", "Why x."]);
+  expect(formButton("Create request").disabled).toBe(false);
+  await slow.release({ commits: 1, title: "feat: x, better", body: "" });
+  expect(field("input").value).toBe("feat: x, better");
+});
+
+test("commits that could not be read can be asked for again, and the error goes away", async () => {
+  await open();
+  let broken = true;
+  requestOf({}, (name) => (name === "request_content" && broken ? refuse("git", "why") : undefined));
+  await newPull();
+  expect(shown(".form .error code")).toEqual(["why"]);
+  broken = false;
+  await click("Try again");
+  expect(all(".error")).toHaveLength(0);
+  expect(field("input").value).toBe("feat: x");
+});
+
+test("an unfinished merge keeps the branch from being pushed or left", async () => {
+  await open();
+  await putAside();
+  await onBranchRow("feature/reports", "Merge feature/reports into main");
+  const sent = requestOf({ unpushed: 1 });
+  await newPull();
+  expect(shown(".new-pull p").at(-1)).toContain("Something is not finished yet");
+  expect(formButton("Push and create request").disabled).toBe(true);
+  await act(async () => field("input").form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await wait();
+  expect([...sent("push_branch"), ...sent("create_pull")]).toEqual([]);
+  // What is on the server already does not depend on it.
+  await pickBranch("From", "feature/labels");
+  expect(formButton("Create request").disabled).toBe(false);
+  await click("Cancel");
+
+  await click("Export reports", ".rows button");
+  expect((find("Try on this computer") as HTMLButtonElement).disabled).toBe(true);
+  await click("Give up");
+  expect((find("Try on this computer") as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("a form that could not start can be tried again or closed", async () => {
+  await open();
+  let broken = true;
+  requestOf({}, (name) => (name === "request_start" && broken ? refuse("network", "offline") : undefined));
+  await newPull();
+  expect(shown(".form .error code")).toEqual(["offline"]);
+  await click("Cancel");
+  expect(all(".form, .error")).toHaveLength(0);
+  await click("New request");
+  broken = false;
+  await click("Try again");
+  expect(all(".error")).toHaveLength(0);
+  expect(field("input").value).toBe("feat: x");
+});
+
+const TRY = "Try on this computer";
+
+test("tries a request on this computer as it is shown", async () => {
+  await open();
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  await click(TRY);
+  const [call] = sent("take_pull");
+  expect(call).toEqual({
+    path: "~/code/warehouse-api",
+    link: { accountId: "gitlab", kind: "gitlab", project: "platform/warehouse/warehouse-api" },
+    wanted: { number: 31, source: "feature/reports", fromFork: false, head: expect.stringMatching(/^81b48d4[0-9a-f]{33}$/) },
+    stash: false,
+  });
+  expect(branch()).toBe("feature/reports");
+  expect(shown(".note p")).toEqual(["You are on feature/reports now."]);
+  // The request stays open.
+  expect(document.querySelector(".pull h2")!.textContent).toContain("Export reports");
+  await click("OK", ".note button");
+  expect(all(".note")).toHaveLength(0);
+});
+
+test("a request from a fork says so, and shows the name its branch got", async () => {
+  await open();
+  const head = "a".repeat(40);
+  alter((name, answer) => (name === "get_pull" ? { ...(answer as object), fromFork: true, source: "main", headSha: head } : answer));
+  const sent = intercept((name) => (name === "take_pull" ? Promise.resolve("mr-31") : undefined));
+  await openPull("Export reports");
+  await click(TRY);
+  expect(sent("take_pull")[0]!.wanted).toEqual({ number: 31, source: "main", fromFork: true, head });
+  expect(shown(".note p")).toEqual(["You are on mr-31 now."]);
+});
+
+test("offers to stash work that is in the way of trying a request", async () => {
+  await open();
+  alter((name, answer) => (name === "get_pull" ? { ...(answer as object), source: "fix/rounding" } : answer));
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  await click(TRY);
+  expect(shown(".error code")).toEqual(["src/stock.py"]);
+  expect(branch()).toBe("main");
+  await click("Stash my changes and continue");
+  expect(sent("take_pull").map((a) => a.stash)).toEqual([false, true]);
+  expect(sent("take_pull")[1]!.wanted).toEqual(sent("take_pull")[0]!.wanted);
+  expect(all(".error")).toHaveLength(0);
+  expect(branch()).toBe("fix/rounding");
+  expect(shown(".note p")).toEqual(["You are on fix/rounding now."]);
+  await click("Changes", "[role=tab]");
+  expect(all(".stash-list li")).toHaveLength(2);
+});
+
+test("a branch that went another way is left alone and explained", async () => {
+  await open();
+  await openPull("Export reports");
+  intercept((name) => (name === "take_pull" ? refuse("branchDiffers", "feature/reports") : undefined));
+  await click(TRY);
+  expect(shown(".error p")[0]).toContain("Your branch with this name has other commits than the request");
+  expect(shown(".error code")).toEqual(["feature/reports"]);
+  expect(shown(".error button"), "stashing would not help").toEqual([]);
+  expect(all(".note")).toHaveLength(0);
+  expect(branch()).toBe("main");
+});
+
+test("a request that moved on is shown again before it is tried", async () => {
+  await open();
+  const fresh = "f".repeat(40);
+  let moved = false;
+  alter((name, answer) => (name === "get_pull" && moved ? { ...(answer as object), headSha: fresh } : answer));
+  await openPull("Export reports");
+  moved = true;
+  const sent = intercept((name, a) =>
+    name === "take_pull" && (a.wanted as { head: string }).head !== fresh ? refuse("headMoved") : undefined,
+  );
+  await click(TRY);
+  expect(shown(".error p")[0]).toContain("new commits in the meantime");
+  expect(branch()).toBe("main");
+  await click(TRY);
+  expect(sent("take_pull").map((a) => (a.wanted as { head: string }).head === fresh)).toEqual([false, true]);
+  expect(all(".error")).toHaveLength(0);
+  expect(branch()).toBe("feature/reports");
+});
+
+test("only open requests of a repository on this computer can be tried", async () => {
+  await open();
+  let state = "open";
+  alter((name, answer) => (name === "get_pull" ? { ...(answer as object), state } : answer));
+  await openPull("Export reports");
+  find(TRY);
+  for (state of ["closed", "merged"]) {
+    await click("Back to list");
+    await click("Export reports", ".rows button");
+    expect(shown("button")).not.toContain(TRY);
+  }
+  state = "open";
+  await click("Inbox", ".inbox-button");
+  await click("Export reports", ".rows button");
+  find("Open in browser", ".pull button");
+  expect(shown("button")).not.toContain(TRY);
+});
+
+test("a branch of another project never shows a request of the old one", async () => {
+  await open();
+  await putAside();
+  alter((name, answer) => {
+    const summary = answer as { branch: string; link: object };
+    return name === "repo_summary" && summary.branch === "fix/rounding"
+      ? { ...summary, link: { ...summary.link, project: "you/fork" } }
+      : answer;
+  });
+  const sent = intercept(() => undefined);
+  await openPull("Export reports");
+  const switchTo = async (name: string) => {
+    await click("Branches", ".branch");
+    await click(name, ".branch-row");
+    expect(branch()).toBe(name);
+  };
+  const ofFork = (name: string) => sent(name).filter((a) => (a.link as { project: string }).project === "you/fork");
+  await switchTo("fix/rounding");
+  expect(all(".pull")).toHaveLength(0);
+  expect(ofFork("list_pulls")).not.toHaveLength(0);
+  expect(ofFork("get_pull")).toEqual([]);
+  expect(all(".rows li")).toHaveLength(0);
+  // Neither does a form that was started.
+  await click("New request");
+  await type(".new-pull input", "For the fork");
+  await switchTo("main");
+  expect(all(".new-pull")).toHaveLength(0);
+  expect(all(".rows li")).toHaveLength(3);
+});
+
+test("requests can be made and tried in Turkish", async () => {
+  await open("warehouse-api", "tr");
+  const start = { published: false, unpushed: 0 };
+  let failure = "branchDiffers";
+  requestOf({}, (name, a) => {
+    if (name === "request_start") return { ...started, ...start };
+    if (name === "take_pull" && failure) return refuse(failure);
+    if (name === "request_content" && a.target === "feature/labels") return { commits: 0, title: "", body: "" };
+    if (name === "request_content" && a.source === "main") return { commits: 4, title: "", body: "" };
+    return undefined;
+  });
+  await click("Merge request'ler", "[role=tab]");
+  await click("Yeni istek");
+  const labels = shown(".new-pull label").map((l) => l!.trim());
+  expect(labels[0]).toMatch(/^Kaynak dal/);
+  expect(labels[1]).toMatch(/^Hedef dal/);
+  expect(labels.slice(2)).toEqual(["Başlık", expect.stringMatching(/^Açıklama/), "Henüz hazır değil (taslak)"]);
+  expect(shown(".new-pull p").map((p) => p!.trim())).toEqual(["1 commit getiriyor.", "feature/x henüz sunucuda yok. Önce push yapılır."]);
+  expect(shown(".new-pull .actions button")).toEqual(["Vazgeç", "Push yap ve istek oluştur"]);
+  for (const [unpushed, text] of [[1, "1 commit henüz sunucuda değil. Önce push yapılır."], [5, "5 commit henüz sunucuda değil. Önce push yapılır."]] as const) {
+    Object.assign(start, { published: true, unpushed });
+    await refocus();
+    expect(shown(".new-pull p")[1]).toBe(text);
+  }
+  await pickBranch("Hedef dal", "feature/labels");
+  expect(shown(".new-pull p")[0]).toBe("Bu dallar arasında yeni commit yok. Başkası push yaptıysa önce fetch yap.");
+  await pickBranch("Kaynak dal", "feature/labels");
+  expect(shown(".new-pull p")).toEqual(["İki farklı dal seç."]);
+  await pickBranch("Kaynak dal", "main");
+  await pickBranch("Hedef dal", "feature/x");
+  expect(shown(".new-pull p")).toEqual(["4 commit getiriyor."]);
+  find("İstek oluştur", ".new-pull button");
+  await click("Vazgeç");
+  Object.assign(start, { branch: null, source: null });
+  await click("Yeni istek");
+  expect(picker("Kaynak dal").selectedOptions[0]!.text).toBe("Dal seç");
+  await click("Vazgeç");
+
+  await click("Export reports", ".rows button");
+  expect(find("Bu bilgisayarda dene").title).toBe("Bu isteğin dalına geçer; böylece çalıştırıp deneyebilirsin");
+  for (const [kind, text] of [["branchDiffers", "istektekinden farklı commit'ler"], ["headMoved", "yeni commit'ler gelmiş"], ["overwrite", "üzerlerine yazılacaktı"]] as const) {
+    failure = kind;
+    await click("Bu bilgisayarda dene");
+    expect(shown(".error p")[0]).toContain(text);
+  }
+  failure = "";
+  await click("Değişikliklerimi stash'le ve devam et");
+  expect(shown(".note p")).toEqual(["Şu an feature/reports dalındasın."]);
+  expect(document.body.textContent).not.toMatch(/undefined|\{\w+\}/);
+});

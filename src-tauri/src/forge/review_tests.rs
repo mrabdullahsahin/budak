@@ -929,3 +929,332 @@ fn github_reads_all_pages_of_checks() {
     assert_eq!(names, ["ilk", "son"]);
     assert_eq!(checks[1].state, CheckState::Failure);
 }
+
+fn new_pull(title: &str, draft: bool) -> NewPull {
+    NewPull {
+        source: "özellik/a#1".into(),
+        target: "main".into(),
+        title: title.into(),
+        body: "## Özet 🌳\n\n- [ ] \"tırnak\" & <b>x</b>\n\n```rs\nlet a = 1;\n```\n".into(),
+        draft,
+    }
+}
+
+/// A server under a sub-path, as some companies run it.
+fn gitlab_below(s: &Server) -> Forge {
+    Forge::new(ForgeKind::Gitlab, &format!("{}/gitlab", s.url), "tok".into())
+}
+
+#[test]
+fn github_opens_a_pull_request() {
+    // The title is sent as it is, because there is a field for drafts.
+    for (title, draft) in [("Çığ düzeltmesi", false), ("Çığ", true), ("Draft: Çığ", true)] {
+        let mut answer = gh_pull();
+        answer["draft"] = json!(draft);
+        answer["body"] = Value::Null;
+        let s = Server::new(vec![("POST /api/v3/repos/ekip/proje/pulls", 201, answer)]);
+        let new = new_pull(title, draft);
+        let pull = block_on(s.github().create_pull("ekip/proje", &new)).unwrap();
+        assert_eq!(s.lines(), ["POST /api/v3/repos/ekip/proje/pulls"]);
+        assert_eq!(
+            s.sent("POST"),
+            json!({"head": "özellik/a#1", "base": "main", "title": title, "body": new.body, "draft": draft})
+        );
+        assert_eq!((pull.number, pull.draft), (5, draft));
+        assert_eq!((pull.head_sha.as_str(), pull.state), (SHA, PullState::Open));
+    }
+}
+
+#[test]
+fn github_says_why_a_pull_request_was_not_opened() {
+    let custom = |why: &str| json!({"message": "Validation Failed", "errors": [{"resource": "PullRequest", "code": "custom", "message": why}], "documentation_url": "d"});
+    let cases = [
+        (
+            422,
+            custom("A pull request already exists for ekip:a."),
+            Kind::Refused,
+            "422 Unprocessable Entity Validation Failed\nA pull request already exists for ekip:a.",
+        ),
+        (
+            422,
+            custom("No commits between main and a"),
+            Kind::Refused,
+            "422 Unprocessable Entity Validation Failed\nNo commits between main and a",
+        ),
+        (
+            422,
+            json!({"message": "Draft pull requests are not supported in this repository.", "documentation_url": "d"}),
+            Kind::Refused,
+            "422 Unprocessable Entity Draft pull requests are not supported in this repository.",
+        ),
+        (
+            401,
+            json!({"message": "Bad credentials"}),
+            Kind::Unauthorized,
+            "401 Unauthorized Bad credentials",
+        ),
+        (
+            403,
+            json!({"message": "Resource not accessible by personal access token"}),
+            Kind::Forbidden,
+            "403 Forbidden Resource not accessible by personal access token",
+        ),
+        (
+            404,
+            json!({"message": "Not Found"}),
+            Kind::NotFound,
+            "404 Not Found Not Found",
+        ),
+    ];
+    for (status, answer, kind, message) in cases {
+        let s = Server::new(vec![("POST /api/v3/repos/a/b/pulls", status, answer)]);
+        let e = block_on(s.github().create_pull("a/b", &new_pull("T", true))).unwrap_err();
+        assert_eq!((e.kind, e.message.as_str()), (kind, message));
+        assert_eq!(s.lines().len(), 1, "a refusal is not tried again");
+    }
+}
+
+#[test]
+fn github_names_a_missing_branch_readably() {
+    let answer = json!({"message": "Validation Failed", "errors": [{"resource": "PullRequest", "field": "head", "code": "invalid"}]});
+    let s = Server::new(vec![("POST ", 422, answer)]);
+    let e = block_on(s.github().create_pull("a/b", &new_pull("T", false))).unwrap_err();
+    assert_eq!(e.kind, Kind::Refused);
+    assert!(e.message.contains("head") && e.message.contains("invalid"));
+    assert!(!e.message.contains(['{', '[']), "{}", e.message);
+}
+
+#[test]
+fn gitlab_opens_a_merge_request() {
+    for (title, draft, sent) in [
+        ("Çığ düzeltmesi", false, "Çığ düzeltmesi"),
+        ("Çığ düzeltmesi", true, "Draft: Çığ düzeltmesi"),
+        ("Draft: Çığ", true, "Draft: Çığ"),
+        ("dRAFT: Çığ", true, "dRAFT: Çığ"),
+        // GitLab makes this a draft all the same.
+        ("Draft: Çığ", false, "Draft: Çığ"),
+        // Only the beginning counts.
+        ("Drafts: Çığ", true, "Draft: Drafts: Çığ"),
+        ("Çığ draft: x", true, "Draft: Çığ draft: x"),
+    ] {
+        let mut answer = gl_request();
+        answer["title"] = json!(sent);
+        answer["draft"] = json!(sent.to_lowercase().starts_with("draft:"));
+        // The server works these out after it has answered.
+        answer["sha"] = Value::Null;
+        answer["diff_refs"] = Value::Null;
+        let s = Server::new(vec![
+            ("POST /gitlab/api/v4/projects/42/merge_requests", 201, answer),
+            (
+                "GET /gitlab/api/v4/projects/ekip%2Falt%2Fproje",
+                200,
+                // A fork: the request must not go to the project it was made from.
+                json!({"id": 42, "default_branch": "main", "forked_from_project": {"id": 7}}),
+            ),
+        ]);
+        let new = new_pull(title, draft);
+        let pull = block_on(gitlab_below(&s).create_pull("ekip/alt/proje", &new)).unwrap();
+        assert_eq!(
+            s.lines(),
+            [
+                "GET /gitlab/api/v4/projects/ekip%2Falt%2Fproje",
+                "POST /gitlab/api/v4/projects/42/merge_requests"
+            ]
+        );
+        assert_eq!(
+            s.sent("POST"),
+            json!({
+                "source_branch": "özellik/a#1", "target_branch": "main", "target_project_id": 42,
+                "title": sent, "description": new.body
+            })
+        );
+        assert_eq!((pull.number, pull.title.as_str()), (5, sent));
+        assert_eq!(pull.draft, sent != "Çığ düzeltmesi");
+        assert_eq!(pull.head_sha, "");
+    }
+}
+
+#[test]
+fn gitlab_says_why_a_merge_request_was_not_opened() {
+    let cases = [
+        (
+            409,
+            json!({"message": ["Another open merge request already exists for this source branch: !5"]}),
+            Kind::Refused,
+            "409 Conflict Another open merge request already exists for this source branch: !5",
+        ),
+        (
+            422,
+            json!({"message": ["You can't use same project/branch for source and target"]}),
+            Kind::Refused,
+            "422 Unprocessable Entity You can't use same project/branch for source and target",
+        ),
+        (
+            422,
+            json!({"message": ["bir", "iki"]}),
+            Kind::Refused,
+            "422 Unprocessable Entity bir\niki",
+        ),
+        (
+            400,
+            json!({"error": "title is missing"}),
+            Kind::Refused,
+            "400 Bad Request title is missing",
+        ),
+        (
+            401,
+            json!({"message": "401 Unauthorized"}),
+            Kind::Unauthorized,
+            "401 Unauthorized 401 Unauthorized",
+        ),
+        (
+            403,
+            json!({"message": "403 Forbidden"}),
+            Kind::Forbidden,
+            "403 Forbidden 403 Forbidden",
+        ),
+        (
+            404,
+            json!({"message": "404 Project Not Found"}),
+            Kind::NotFound,
+            "404 Not Found 404 Project Not Found",
+        ),
+    ];
+    for (status, answer, kind, message) in cases {
+        let s = Server::new(vec![
+            ("POST /api/v4/projects/42/merge_requests", status, answer),
+            ("GET /api/v4/projects/g%2Fp", 200, json!({"id": 42})),
+        ]);
+        let e = block_on(s.gitlab().create_pull("g/p", &new_pull("T", true))).unwrap_err();
+        assert_eq!((e.kind, e.message.as_str()), (kind, message));
+        assert_eq!(s.lines().len(), 2, "a refusal is not tried again");
+    }
+}
+
+#[test]
+fn gitlab_names_a_missing_branch_readably() {
+    let s = Server::new(vec![
+        (
+            "POST ",
+            400,
+            json!({"message": {"source_branch": ["does not exist"], "target_branch": ["does not exist"]}}),
+        ),
+        ("GET /api/v4/projects/g%2Fp", 200, json!({"id": 42})),
+    ]);
+    let e = block_on(s.gitlab().create_pull("g/p", &new_pull("T", false))).unwrap_err();
+    assert_eq!(e.kind, Kind::Refused);
+    assert!(e.message.contains("source_branch") && e.message.contains("does not exist"));
+    assert!(!e.message.contains(['{', '[']), "{}", e.message);
+}
+
+#[test]
+fn gitlab_posts_nothing_without_the_project() {
+    for (status, expected) in [
+        (401, Kind::Unauthorized),
+        (403, Kind::Forbidden),
+        (404, Kind::NotFound),
+        (500, Kind::Other),
+    ] {
+        let s = Server::new(vec![
+            ("POST ", 201, gl_request()),
+            ("GET /api/v4/projects/g%2Fp", status, json!({"message": "x"})),
+        ]);
+        let result = block_on(s.gitlab().create_pull("g/p", &new_pull("T", false)));
+        assert_eq!(kind(result), expected);
+        assert_eq!(s.lines(), ["GET /api/v4/projects/g%2Fp"]);
+    }
+}
+
+#[test]
+fn gitlab_opens_a_merge_request_in_a_moved_project() {
+    // Reading follows the redirect of the server, so the lookup works.
+    let s = Server::new(vec![
+        ("POST /api/v4/projects/42/merge_requests", 201, gl_request()),
+        (
+            "POST /api/v4/projects/eski%2Fp/merge_requests",
+            405,
+            json!({"message": "Non GET methods are not allowed for moved projects"}),
+        ),
+        ("GET /api/v4/projects/eski%2Fp", 200, json!({"id": 42})),
+    ]);
+    let pull = block_on(s.gitlab().create_pull("eski/p", &new_pull("T", false))).unwrap();
+    assert_eq!(pull.number, 5);
+}
+
+#[test]
+fn default_branches() {
+    for (answer, expected) in [
+        (
+            json!({"id": 1, "default_branch": "geliştirme/ana"}),
+            Some("geliştirme/ana"),
+        ),
+        (json!({"id": 1, "default_branch": null}), None),
+        // GitLab leaves it out for those who may not read the code.
+        (json!({"id": 1}), None),
+    ] {
+        let s = Server::new(vec![
+            ("GET /api/v3/repos/ekip/proje", 200, answer.clone()),
+            ("GET /gitlab/api/v4/projects/ekip%2Falt%2Fproje", 200, answer),
+        ]);
+        let github = block_on(s.github().default_branch("ekip/proje")).unwrap();
+        let gitlab = block_on(gitlab_below(&s).default_branch("ekip/alt/proje")).unwrap();
+        assert_eq!((github.as_deref(), gitlab.as_deref()), (expected, expected));
+        assert_eq!(
+            s.lines(),
+            [
+                "GET /api/v3/repos/ekip/proje",
+                "GET /gitlab/api/v4/projects/ekip%2Falt%2Fproje"
+            ]
+        );
+    }
+    for (status, expected) in [
+        (401, Kind::Unauthorized),
+        (403, Kind::Forbidden),
+        (404, Kind::NotFound),
+    ] {
+        let s = Server::new(vec![("GET ", status, json!({"message": "x"}))]);
+        assert_eq!(kind(block_on(s.github().default_branch("a/b"))), expected);
+        assert_eq!(kind(block_on(s.gitlab().default_branch("g/p"))), expected);
+    }
+}
+
+#[test]
+fn github_tells_forks_apart() {
+    let repo = |name: &str| json!({"full_name": name, "default_branch": "main"});
+    for (head, base, expected) in [
+        (repo("Ekip/Proje"), repo("Ekip/Proje"), false),
+        (repo("ayse/Proje"), repo("Ekip/Proje"), true),
+        // The fork was deleted.
+        (Value::Null, repo("Ekip/Proje"), true),
+        // The project was renamed, and is still asked for by its old name.
+        (repo("Ekip/Yeni"), repo("Ekip/Yeni"), false),
+        (repo("ayse/Proje"), repo("Ekip/Yeni"), true),
+    ] {
+        let mut pull = gh_pull();
+        pull["head"]["repo"] = head.clone();
+        pull["base"]["repo"] = base;
+        let s = Server::new(vec![
+            ("GET /api/v3/repos/ekip/proje/pulls/5/reviews", 200, json!([])),
+            ("GET /api/v3/repos/ekip/proje/pulls/5", 200, pull),
+            ("GET /api/v3/repos/ekip/proje", 200, gh_repo()),
+        ]);
+        let p = block_on(s.github().pull("ekip/proje", 5)).unwrap();
+        assert_eq!(p.from_fork, expected, "{head}");
+        assert_eq!(serde_json::to_value(p).unwrap()["fromFork"], expected);
+    }
+}
+
+#[test]
+fn gitlab_tells_forks_apart() {
+    // Ids stay the same when a project is renamed.
+    for (source, expected) in [(json!(9), false), (json!(8), true), (Value::Null, true)] {
+        let mut request = gl_request();
+        request["source_project_id"] = source.clone();
+        let s = Server::new(vec![
+            ("GET /api/v4/projects/eski%2Fad/merge_requests/5", 200, request),
+            ("GET /api/v4/projects/eski%2Fad", 200, json!({"id": 9})),
+        ]);
+        let p = block_on(s.gitlab().pull("eski/ad", 5)).unwrap();
+        assert_eq!(p.from_fork, expected, "{source}");
+    }
+}

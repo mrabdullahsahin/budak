@@ -8,9 +8,9 @@ use serde_json::{json, Map};
 
 use super::{
     all, next_page, page_of, segment, send, Check, CheckState, Choices, CiPlace, Comment, DiffRefs, Edit,
-    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone, Note,
-    Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter, Verdict, FULL_PAGE,
-    PAGE_SIZE,
+    Edited, FileDiff, Forge, InboxView, Issue, Item, Label, MergeMethod, MergeState, Merged, Milestone,
+    NewPull, Note, Page, Person, Place, Pull, PullDetail, PullState, ReviewState, Reviewer, StateFilter,
+    Verdict, FULL_PAGE, PAGE_SIZE,
 };
 use crate::error::{AppError, Kind, Result};
 
@@ -250,6 +250,33 @@ pub async fn pulls(f: &Forge, project: &str, state: StateFilter, page: u32) -> R
     // All times are in UTC and in the same format.
     items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     Ok(Page { items, next })
+}
+
+pub async fn default_branch(f: &Forge, project: &str) -> Result<Option<String>> {
+    let project: RawProject = send(f.get(&project_path(project))).await?.json().await?;
+    Ok(project.default_branch)
+}
+
+pub async fn create_pull(f: &Forge, project: &str, new: &NewPull) -> Result<Pull> {
+    // The id also works if the project was moved: only reading follows the old path. And naming
+    // the target makes sure that a fork opens no request in the original.
+    let RawProject { id, .. } = send(f.get(&project_path(project))).await?.json().await?;
+    let is_marked = ["draft:", "[draft]", "(draft)"]
+        .iter()
+        .any(|mark| new.title.to_lowercase().starts_with(mark));
+    // There is no field for drafts; the title makes it one.
+    let title = if new.draft && !is_marked {
+        format!("Draft: {}", new.title)
+    } else {
+        new.title.clone()
+    };
+    let req = f
+        .request(Method::POST, &format!("/projects/{id}/merge_requests"))
+        .json(&json!({
+            "source_branch": new.source, "target_branch": new.target, "target_project_id": id,
+            "title": title, "description": new.body,
+        }));
+    Ok(send(req).await?.json::<RawMergeRequest>().await?.into())
 }
 
 /// All pages of a list.
@@ -494,6 +521,8 @@ struct Rights {
 
 #[derive(Deserialize)]
 struct RawProject {
+    #[serde(default)]
+    id: u64,
     default_branch: Option<String>,
     #[serde(default)]
     squash_option: String,
@@ -612,6 +641,7 @@ pub async fn pull(f: &Forge, project: &str, number: u64) -> Result<PullDetail> {
         methods,
         can_delete_source: raw.source_project_id == Some(raw.target_project_id)
             && settings.default_branch.as_deref() != Some(&pull.source),
+        from_fork: raw.source_project_id != Some(raw.target_project_id),
         refs,
         ci: raw.head_pipeline.map_or_else(
             || CiPlace {

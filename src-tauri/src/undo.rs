@@ -68,7 +68,9 @@ impl Position {
             action,
             soft: matches!(action, Some(Action::Commit | Action::Amend))
                 || message.starts_with(history::KEEP),
-            forward: message.contains("Fast-forward"),
+            // The second is what `request::take` leaves in the log.
+            forward: message.contains("Fast-forward")
+                || (message.starts_with("fetch") && message.ends_with(": fast-forward")),
         }
     }
 

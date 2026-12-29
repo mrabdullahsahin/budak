@@ -37,6 +37,8 @@ pub enum Kind {
     Unfinished,
     BranchName,
     BranchExists,
+    /// The branch here and the request went separate ways.
+    BranchDiffers,
     /// The branch has commits that would be lost.
     NotMerged,
     /// The branch is open in another worktree.

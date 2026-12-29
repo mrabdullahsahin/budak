@@ -378,6 +378,17 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
     setWorking(false);
   };
 
+  /** For what shows its result and its errors itself. */
+  const locally = async <T,>(work: () => Promise<T>): Promise<T> => {
+    setWorking(true);
+    try {
+      return await work();
+    } finally {
+      await onChanged();
+      setWorking(false);
+    }
+  };
+
   const undo = async () => {
     const message = await api.undo(repo.path, steps.undo!);
     if (message === null) return;
@@ -534,10 +545,22 @@ function RepoView({ repo, entry, version, onChanged, onConnect, onServerChanged 
         />
       ) : link ? (
         tab === "issues" ? (
-          <Issues link={link} />
+          <Issues key={linkKey} link={link} />
         ) : (
           // A merge on the server is new work for the local branches.
-          <Pulls link={link} checks={checks} onChange={() => (onServerChanged(), void sync(() => api.fetch(repo.path)))} />
+          <Pulls
+            // Another branch can belong to another project, where the numbers mean something else.
+            key={linkKey}
+            path={repo.path}
+            version={version}
+            link={link}
+            busy={working}
+            unfinished={progress !== null}
+            checks={checks}
+            onPush={(branch) => locally(() => api.pushBranch(repo.path, branch))}
+            onTake={(pull, stash) => locally(() => api.takePull(repo.path, link, pull, stash))}
+            onChange={() => (onServerChanged(), void sync(() => api.fetch(repo.path)))}
+          />
         )
       ) : (
         summary && (

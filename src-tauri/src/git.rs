@@ -327,7 +327,7 @@ fn walk(dir: &Path, depth: usize, on_repo: &mut impl FnMut(PathBuf)) {
 pub fn summary(repo: &Path) -> Result<Summary> {
     let status = run_text(repo, &["status", "--porcelain=v2", "--branch", "-z"])?;
     let mut s = parse_status(&status);
-    s.remote_url = remote_url(repo, s.upstream.as_deref());
+    s.remote_url = remote_url(repo, s.upstream.as_deref(), s.branch.as_deref());
     // Git counts ahead and behind only if the upstream branch exists.
     if !status.contains("\0# branch.ab ") {
         s.upstream = None;
@@ -373,8 +373,8 @@ fn parse_status(text: &str) -> Summary {
     s
 }
 
-/// The upstream's remote if there is one, then `origin`, then whichever comes first.
-fn remote_url(repo: &Path, upstream: Option<&str>) -> Option<String> {
+/// The remote of the upstream or the branch if there is one, then `origin`, then whichever comes first.
+fn remote_url(repo: &Path, upstream: Option<&str>, branch: Option<&str>) -> Option<String> {
     let remotes = run_text(repo, &["remote"]).ok()?;
     let remotes: Vec<&str> = remotes.lines().collect();
     let name = upstream
@@ -382,6 +382,11 @@ fn remote_url(repo: &Path, upstream: Option<&str>) -> Option<String> {
             remotes
                 .iter()
                 .find(|r| up.strip_prefix(**r).is_some_and(|rest| rest.starts_with('/')))
+        })
+        .or_else(|| {
+            let key = format!("branch.{}.remote", branch?);
+            let name = run_text(repo, &["config", "--get", &key]).ok()?;
+            remotes.iter().find(|r| **r == name.trim())
         })
         .or_else(|| remotes.iter().find(|r| **r == "origin"))
         .or_else(|| remotes.first())?;

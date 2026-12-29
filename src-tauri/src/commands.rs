@@ -17,13 +17,13 @@ use crate::{
     file,
     forge::{
         self, Check, CheckState, Choices, Comment, Edit, Edited, FileDiff, Forge, ForgeKind, InboxView,
-        Issue, Item, MergeMethod, Merged, Note, Page, Place, Pull, PullDetail, StateFilter, Verdict,
+        Issue, Item, MergeMethod, Merged, NewPull, Note, Page, Place, Pull, PullDetail, StateFilter, Verdict,
     },
     git::{self, SearchIn},
     history::{self, Outcome, Progress},
     rebase::{self, OwnCommit, Plan},
     remote::{self, Remote},
-    secrets,
+    request, secrets,
     stash::{self, Stash},
     undo, update,
     work::{self, Area},
@@ -276,6 +276,12 @@ pub async fn push(path: String) -> Result<()> {
     blocking(move || work::push(Path::new(&path))).await
 }
 
+/// Before a request is made: only the branch it was meant for is pushed.
+#[tauri::command]
+pub async fn push_branch(path: String, branch: String) -> Result<()> {
+    on_branch(path, branch, request::publish).await
+}
+
 #[tauri::command]
 pub async fn discard(path: String, files: Vec<String>) -> Result<Discarded> {
     blocking(move || aside::discard(Path::new(&path), &files)).await
@@ -486,12 +492,13 @@ pub async fn newer_version() -> Result<Option<String>> {
     update::newer().await
 }
 
+fn account_of(app: AppHandle, id: &str) -> Result<Account> {
+    let accounts = get_config(app)?.accounts;
+    (accounts.into_iter().find(|a| a.id == id)).ok_or_else(|| AppError::new(Kind::Invalid, "unknown account"))
+}
+
 async fn open_forge(app: AppHandle, account_id: String) -> Result<(Forge, Account)> {
-    let account = get_config(app)?
-        .accounts
-        .into_iter()
-        .find(|a| a.id == account_id)
-        .ok_or_else(|| AppError::new(Kind::Invalid, "unknown account"))?;
+    let account = account_of(app, &account_id)?;
     let token = blocking(move || secrets::load(&account_id)).await?;
     Ok((Forge::new(account.kind, &account.base_url, token), account))
 }
@@ -508,6 +515,71 @@ impl Target {
     async fn open(&self, app: AppHandle) -> Result<Forge> {
         Ok(open_forge(app, self.account_id.clone()).await?.0)
     }
+}
+
+#[derive(Serialize)]
+pub struct RequestStart {
+    #[serde(flatten)]
+    local: request::Start,
+    /// Where requests usually go.
+    target: Option<String>,
+}
+
+#[tauri::command]
+pub async fn request_start(app: AppHandle, path: String, link: Target) -> Result<RequestStart> {
+    let account = account_of(app.clone(), &link.account_id)?;
+    let target = link.open(app).await?.default_branch(&link.project).await?;
+    let local = blocking(move || {
+        let repo = Path::new(&path);
+        request::start(repo, &request::remote_of(repo, &account, &link.project)?)
+    })
+    .await?;
+    Ok(RequestStart { local, target })
+}
+
+#[tauri::command]
+pub async fn request_content(
+    app: AppHandle,
+    path: String,
+    link: Target,
+    source: String,
+    target: String,
+) -> Result<request::Content> {
+    let account = account_of(app, &link.account_id)?;
+    blocking(move || {
+        let repo = Path::new(&path);
+        let remote = request::remote_of(repo, &account, &link.project)?;
+        request::content(repo, &remote, &source, &target)
+    })
+    .await
+}
+
+/// Returns the name of the local branch.
+#[tauri::command]
+pub async fn take_pull(
+    app: AppHandle,
+    path: String,
+    link: Target,
+    wanted: request::Wanted,
+    stash: bool,
+) -> Result<String> {
+    let account = account_of(app, &link.account_id)?;
+    blocking(move || {
+        let repo = Path::new(&path);
+        let remote = request::remote_of(repo, &account, &link.project)?;
+        let go = || request::take(repo, &remote, account.kind, &wanted);
+        if stash {
+            branches::after_stashing(repo, go)
+        } else {
+            go()
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn create_pull(app: AppHandle, link: Target, new: NewPull) -> Result<Pull> {
+    link.open(app).await?.create_pull(&link.project, &new).await
 }
 
 #[tauri::command]
