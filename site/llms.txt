@@ -14,6 +14,11 @@
 - [Home]({{site}}/): what Budak does, screenshots, questions and answers
 - [Download]({{site}}/download/): files for Windows, macOS and Linux, and how to open them the first time
 - [Comparison]({{site}}/compare/): Budak, GitKraken Desktop, SmartGit, Fork, GitHub Desktop and SourceGit, with sources and advice on which to choose
+- [Budak or GitKraken Desktop]({{site}}/compare/gitkraken/): GitKraken needs a paid plan for private remotes and self-hosted GitLab; it has submodules, worktrees, Git LFS and Jira
+- [Budak or SmartGit]({{site}}/compare/smartgit/): SmartGit needs a commercial license at work; it can split commits and covers Bitbucket and Azure DevOps
+- [Budak or Fork]({{site}}/compare/fork/): Fork is a one-time purchase for macOS and Windows; Budak also runs on Linux
+- [Budak or GitHub Desktop]({{site}}/compare/github-desktop/): both free; GitHub Desktop is simpler and made for GitHub
+- [Budak or SourceGit]({{site}}/compare/sourcegit/): both free; SourceGit is MIT licensed and covers more Git tools, Budak covers issues and reviews
 - [Self-hosted GitLab]({{site}}/self-hosted-gitlab/): connecting a company GitLab server step by step
 - [Changelog]({{site}}/changelog/)
 - [Privacy]({{site}}/privacy/): what is stored, where the app connects, how to remove it

@@ -1,6 +1,6 @@
 // Builds the website into site/dist: `npm run site`. That also builds the demo, which is the app itself.
 // SITE_URL changes the address, for example when the site moves to its own domain.
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32 } from "node:zlib";
 
@@ -13,6 +13,7 @@ const repo = "https://github.com/mrabdullahsahin/budak";
 const { version } = JSON.parse(readFileSync(join(root, "../package.json"), "utf8"));
 /** The latest published version as `{ tag, files: [{ name, size }] }`, or null before the first one. */
 const release = process.env.RELEASE ? JSON.parse(process.env.RELEASE) : null;
+/** When the text of a page last changed. A page can name its own day. */
 const updated = "2026-12-29";
 
 const text = {
@@ -46,7 +47,13 @@ const text = {
 const pages = [
   { id: "home", en: "", tr: "tr/" },
   { id: "download", en: "download/", tr: "tr/indir/" },
-  { id: "compare", en: "compare/", tr: "tr/karsilastirma/" },
+  { id: "compare", updated: "2026-12-30", en: "compare/", tr: "tr/karsilastirma/" },
+  // One page for each product in comparison.json; `rival` is its column there.
+  { id: "gitkraken", rival: 1, updated: "2026-12-30", en: "compare/gitkraken/", tr: "tr/karsilastirma/gitkraken/" },
+  { id: "smartgit", rival: 2, updated: "2026-12-30", en: "compare/smartgit/", tr: "tr/karsilastirma/smartgit/" },
+  { id: "fork", rival: 3, updated: "2026-12-30", en: "compare/fork/", tr: "tr/karsilastirma/fork/" },
+  { id: "githubdesktop", rival: 4, updated: "2026-12-30", en: "compare/github-desktop/", tr: "tr/karsilastirma/github-desktop/" },
+  { id: "sourcegit", rival: 5, updated: "2026-12-30", en: "compare/sourcegit/", tr: "tr/karsilastirma/sourcegit/" },
   { id: "gitlab", en: "self-hosted-gitlab/", tr: "tr/kendi-gitlab-sunucun/" },
   { id: "changelog", en: "changelog/", tr: "tr/surum-notlari/" },
   { id: "brand", en: "brand/", tr: "tr/marka/" },
@@ -81,13 +88,24 @@ function shot(lang, name, alt) {
 <button type="button" class="button try" hidden>${t.demo}</button></div>`;
 }
 
-function comparison(lang, short) {
-  const { products, rows } = JSON.parse(readFileSync(join(root, "comparison.json"), "utf8"));
-  const kept = short ? rows.filter((r) => r.short) : rows;
-  const head = products.map((p) => `<th scope="col">${p}</th>`).join("");
+const { products, rows } = JSON.parse(readFileSync(join(root, "comparison.json"), "utf8"));
+const rivals = pages.filter((p) => p.rival);
+const rivalLinks = (lang, but) => rivals.filter((p) => p !== but).map((p) => `<a href="${basePath}/${p[lang]}">${products[p.rival]}</a>`).join(", ");
+
+/** The whole table, its most important rows (`which` is "short"), or Budak beside one product (`which` is its page). */
+function comparison(lang, which) {
+  const kept = which === "short" ? rows.filter((r) => r.short) : rows;
+  const page = rivals.find((p) => p.id === which);
+  if (which && which !== "short" && !page) throw new Error(`Unknown comparison ${which}`);
+  const shown = (_, i) => !page || i === 0 || i === page.rival;
+  const title = (name, i) => {
+    const own = !page && rivals.find((p) => p.rival === i);
+    return own ? `<a href="${basePath}/${own[lang]}">${name}</a>` : name;
+  };
+  const head = products.map((p, i) => `<th scope="col">${title(p, i)}</th>`).filter(shown).join("");
   const body = kept
     .map((row) => {
-      const cells = row.values.map((v) => {
+      const cells = row.values.filter(shown).map((v) => {
         const [mark, label] = Array.isArray(v) ? [v[0], v[1][lang] ?? v[1]] : [v, null];
         const words = { yes: { en: "Yes", tr: "Var" }, no: { en: "No", tr: "Yok" }, "": { en: "Not listed", tr: "Belirtilmemiş" } };
         return `<td${mark ? ` class="${mark}"` : ' class="unknown"'}>${label ?? words[mark][lang]}</td>`;
@@ -95,7 +113,7 @@ function comparison(lang, short) {
       return `<tr><th scope="row">${row.name[lang]}</th>${cells.join("")}</tr>`;
     })
     .join("\n");
-  const caption = lang === "tr" ? "Budak ile diğer Git istemcileri" : "Budak and other Git clients";
+  const caption = page ? `Budak ${lang === "tr" ? "ve" : "and"} ${products[page.rival]}` : lang === "tr" ? "Budak ile diğer Git istemcileri" : "Budak and other Git clients";
   return `<div class="table" tabindex="0" role="region" aria-label="${caption}"><table>
 <caption class="sr-only">${caption}</caption>
 <thead><tr><td></td>${head}</tr></thead>
@@ -140,17 +158,20 @@ function structuredData(page, lang, meta, html, url) {
     operatingSystem: "Windows 10, macOS 11, Linux",
     softwareVersion: version,
     url: `${site}/`,
+    image: `${site}/assets/brand/budak-icon.png`,
+    screenshot: `${site}/assets/${lang}-light-history.webp`,
     downloadUrl: `${site}/${pathOf("download", lang)}`,
     license: "https://polyformproject.org/licenses/shield/1.0.0",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     author: { "@type": "Person", name: "Abdullah Sahin", url: "https://github.com/mrabdullahsahin" },
   };
   const graph = page.id === "home" ? [app] : [
-    { "@type": page.id === "gitlab" || page.id === "compare" ? "TechArticle" : "WebPage", headline: meta.title, description: meta.description, dateModified: updated, inLanguage: lang, url,
-      author: app.author, about: { "@id": app["@id"] } },
+    { "@type": page.id === "gitlab" || page.id === "compare" || page.rival ? "TechArticle" : "WebPage", headline: meta.title, description: meta.description, image: meta.image, dateModified: page.updated ?? updated, inLanguage: lang, url,
+      author: app.author, about: page.rival ? [{ "@id": app["@id"] }, { "@type": "SoftwareApplication", name: products[page.rival] }] : { "@id": app["@id"] } },
     { "@type": "BreadcrumbList", itemListElement: [
       { "@type": "ListItem", position: 1, name: "Budak", item: `${site}/${pathOf("home", lang)}` },
-      { "@type": "ListItem", position: 2, name: meta.title, item: url },
+      ...(page.rival ? [{ "@type": "ListItem", position: 2, name: text[lang].compare, item: `${site}/${pathOf("compare", lang)}` }] : []),
+      { "@type": "ListItem", position: page.rival ? 3 : 2, name: page.rival ? products[page.rival] : meta.title, item: url },
     ] },
   ];
   const questions = [...html.matchAll(/<summary>(.*?)<\/summary>\s*<p>(.*?)<\/p>/gs)];
@@ -168,10 +189,15 @@ function render(page, lang) {
   const [, json, source] = raw.match(/^<!--(.*?)-->\n(.*)$/s);
   const meta = JSON.parse(json);
   const url = `${site}/${page[lang]}`;
+  // Pages with a `card` have a preview image of their own, made by og.mjs.
+  const image = meta.card ? `og-${page.id}-${lang}.png` : `og-${lang}.png`;
+  if (!existsSync(join(root, "assets", image))) throw new Error(`${image} is missing: run node site/og.mjs`);
+  meta.image = `${site}/assets/${image}`;
   const link = (id) => `${basePath}/${pathOf(id, lang)}`;
   const html = source
     .replace(/\{\{shot (\w+) "(.*?)"\}\}/g, (_, name, alt) => shot(lang, name, alt))
-    .replace(/\{\{comparison( short)?\}\}/g, (_, short) => comparison(lang, short))
+    .replace(/\{\{comparison(?: (\w+))?\}\}/g, (_, which) => comparison(lang, which))
+    .replaceAll("{{others}}", rivalLinks(lang, page))
     .replace(/\{\{downloads (\w+)\}\}/g, (_, system) => downloads(lang, system))
     .replaceAll("{{download button}}", downloadButton(lang))
     .replaceAll("{{release}}", (release ? t.latest : t.notice).replace("{v}", release?.tag.replace(/^v/, "") ?? version).replace("{repo}", repo))
@@ -189,25 +215,29 @@ function render(page, lang) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(meta.title)}</title>
 <meta name="description" content="${escape(meta.description)}">
+<meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="${url}">
 <link rel="alternate" hreflang="en" href="${site}/${page.en}">
 <link rel="alternate" hreflang="tr" href="${site}/${page.tr}">
 <link rel="alternate" hreflang="x-default" href="${site}/${page.en}">
 <link rel="icon" href="${basePath}/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${basePath}/assets/touch-icon.png">
 <link rel="preload" href="${basePath}/assets/familjen.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${basePath}/style.css">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7fbf7">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101815">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${page.id === "home" ? "website" : "article"}">
 <meta property="og:site_name" content="Budak">
 <meta property="og:title" content="${escape(meta.title)}">
 <meta property="og:description" content="${escape(meta.description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${site}/assets/og-${lang}.png">
+<meta property="og:image" content="${meta.image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${escape(meta.card ? `Budak. ${meta.card.join(". ")}.` : meta.title)}">
 <meta property="og:locale" content="${lang === "tr" ? "tr_TR" : "en_US"}">
+<meta property="og:locale:alternate" content="${lang === "tr" ? "en_US" : "tr_TR"}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${structuredData(page, lang, meta, html, url)}</script>
 </head>
@@ -224,7 +254,7 @@ function render(page, lang) {
 <a href="${basePath}/${page[other]}" lang="${other}" hreflang="${other}">${t.other}</a>
 </nav>
 </header>
-<main id="content" class="${page.id}">
+<main id="content" class="${page.rival ? "versus" : page.id}">
 ${html}
 </main>
 <footer>
@@ -303,8 +333,8 @@ write("assets/budak-press-kit.zip", zip([
 
 const entries = pages.flatMap((page) =>
   ["en", "tr"].map(
-    (lang) => `<url><loc>${site}/${page[lang]}</loc><lastmod>${updated}</lastmod>
-<xhtml:link rel="alternate" hreflang="en" href="${site}/${page.en}"/><xhtml:link rel="alternate" hreflang="tr" href="${site}/${page.tr}"/></url>`,
+    (lang) => `<url><loc>${site}/${page[lang]}</loc><lastmod>${page.updated ?? updated}</lastmod>
+<xhtml:link rel="alternate" hreflang="en" href="${site}/${page.en}"/><xhtml:link rel="alternate" hreflang="tr" href="${site}/${page.tr}"/><xhtml:link rel="alternate" hreflang="x-default" href="${site}/${page.en}"/></url>`,
   ),
 );
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
@@ -312,6 +342,7 @@ write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 ${entries.join("\n")}
 </urlset>
 `);
+write("sitemap.txt", pages.flatMap((page) => [page.en, page.tr]).map((path) => `${site}/${path}\n`).join(""));
 write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
 write("llms.txt", readFileSync(join(root, "llms.txt"), "utf8").replaceAll("{{site}}", site).replaceAll("{{repo}}", repo).replaceAll("{{version}}", version));
 write("404.html", `<!doctype html>

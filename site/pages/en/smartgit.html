@@ -1,0 +1,57 @@
+<!--{"title":"Budak vs SmartGit: a free alternative for use at work","description":"Budak and SmartGit compared: licenses for commercial use, self-hosted GitLab, issues, reviews and the cases in which SmartGit is the better choice. With sources.","card":["At work: Budak is free, SmartGit needs a license","Issues inside the app: in Budak","Bitbucket and Azure DevOps: in SmartGit"]}-->
+<section class="hero">
+<h1>Budak or SmartGit?</h1>
+<p class="lead">SmartGit is a deep, mature client that is free for hobby use and needs a license at work. Budak does less, but costs nothing in either case and brings your issues along. Checked on <time datetime="2026-12-30">30 December 2026</time>.</p>
+</section>
+<section class="wide">
+<h2 class="sr-only">Comparison table</h2>
+{{comparison smartgit}}
+<p class="note">“Not listed” means the product's own page or documentation does not mention it. It may still be possible.</p>
+</section>
+<section>
+<h2>Where they differ most</h2>
+<h3>Using it at work</h3>
+<p>SmartGit is free for personal, unpaid use, for students and for open source projects. In a company you need a commercial license: a subscription, or a one-time license that includes a period of updates. Budak has no separate license for work.</p>
+<h3>GitLab on your own server</h3>
+<p>The connection to a self-hosted GitLab is on SmartGit's list of features that need a commercial license. It then covers merge requests well, including comments and approval. Budak <a href="{{link gitlab}}">connects to your server</a> for free and shows its issues too.</p>
+<h3>Issues</h3>
+<p>SmartGit's manual describes links to issue trackers, and connections to Jira and Codebeamer, but no way to open GitHub or GitLab issues. In Budak you create, answer, label and close them, and one inbox collects those of all accounts.</p>
+<h3>When something goes wrong</h3>
+<p>SmartGit shows the reflog and lost commits, which is powerful if you know what to look for. Budak has an undo button for commits, merges and rebases, and keeps discarded changes for about a month.</p>
+</section>
+<section>
+<h2>Choose SmartGit if</h2>
+<ul>
+<li>you often split commits, which Budak cannot do yet</li>
+<li>you review pull requests on Bitbucket or Azure DevOps</li>
+<li>you work with submodules, worktrees or Git LFS</li>
+<li>you want updates to install themselves</li>
+</ul>
+</section>
+<section>
+<h2>Try Budak next to it</h2>
+<p>Both apps work on the ordinary Git repositories on your disk. Choose your project folder in Budak, and nothing changes for SmartGit. If you miss something, go on where you were.</p>
+</section>
+<section class="faq">
+<h2>Questions</h2>
+<details><summary>Is SmartGit free for commercial use?</summary>
+<p>No. Its makers say that a commercial license is in general required in a commercial environment. Budak, SourceGit and GitHub Desktop can be used at work for free.</p></details>
+<details><summary>Can I use Budak in my company without buying a license?</summary>
+<p>Yes. The PolyForm Shield license allows use at work, including on private repositories. It only rules out building a product that competes with Budak.</p></details>
+<details><summary>Does Budak replace SmartGit completely?</summary>
+<p>Not for everyone. It covers daily work from staging to rebasing, but has no tools for submodules, worktrees or Git LFS, and does not connect to Bitbucket or Azure DevOps.</p></details>
+</section>
+<section>
+<h2>Sources</h2>
+<ul>
+<li><a href="https://www.smartgit.dev/purchase/">SmartGit licenses</a>, <a href="https://docs.smartgit.dev/latest/manual/licensing/commercial-only-features">features that need a commercial license</a> and the <a href="https://git-scm.com/tools/guis">price on git-scm.com</a></li>
+<li><a href="https://docs.smartgit.dev/latest/manual/integrations/">Integrations</a> and the <a href="https://docs.smartgit.dev/latest/manual/">manual</a></li>
+<li><a href="https://docs.smartgit.dev/latest/manual/gui/preferences/privacy.html">Privacy settings</a>, <a href="https://docs.smartgit.dev/latest/manual/gui/preferences/updates.html">updates</a></li>
+</ul>
+<p>Products change. If something here is out of date, <a href="{{repo}}/issues">tell us</a> and we will correct it.</p>
+</section>
+<section class="end">
+<h2>See your own repositories in it</h2>
+<p class="actions">{{download button}} <a href="{{link compare}}">Compare all six clients</a></p>
+<p>Also compared: {{others}}.</p>
+</section>

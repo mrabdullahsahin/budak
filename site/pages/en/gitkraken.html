@@ -1,0 +1,57 @@
+<!--{"title":"Budak vs GitKraken: a free alternative for private repositories","description":"Budak and GitKraken Desktop compared: price, private repositories, self-hosted GitLab, issues, undo and what GitKraken does better. With sources.","card":["Private repositories: free in Budak, paid in GitKraken","Your own GitLab: free in Budak, paid in GitKraken","Submodules and Git LFS: only in GitKraken"]}-->
+<section class="hero">
+<h1>Budak or GitKraken Desktop?</h1>
+<p class="lead">Budak is free for private repositories, at work and with your own GitLab server. GitKraken needs a paid plan for private remotes, but it is more mature and does more. Checked on <time datetime="2026-12-30">30 December 2026</time>.</p>
+</section>
+<section class="wide">
+<h2 class="sr-only">Comparison table</h2>
+{{comparison gitkraken}}
+<p class="note">“Not listed” means the product's own page or documentation does not mention it. It may still be possible.</p>
+</section>
+<section>
+<h2>Where they differ most</h2>
+<h3>What the free version covers</h3>
+<p>GitKraken's free Community plan is for local repositories and public remotes. As soon as a repository is private on GitHub or GitLab, you need a paid plan, from $48 per user a year. Budak has one version, and it is free for both.</p>
+<h3>GitLab on your own server</h3>
+<p>GitKraken connects to a self-managed GitLab only on paid plans, and its free plan can show issues but not create them. In Budak you <a href="{{link gitlab}}">add your server with a token</a>, then open, answer and close issues and review merge requests.</p>
+<h3>Going back a step</h3>
+<p>Both have an undo button. GitKraken's documentation says that it takes back the most recent action. Budak goes back as many steps as Git remembers, and keeps changes you discarded for about a month.</p>
+<h3>Accounts and data</h3>
+<p>Budak has no account of its own and collects no usage data. GitKraken asks you to sign in before it connects to a hosting service, and its privacy policy describes the usage data it collects.</p>
+</section>
+<section>
+<h2>Choose GitKraken if</h2>
+<ul>
+<li>you use submodules, worktrees or Git LFS, which Budak has no tools for yet</li>
+<li>your code is on Bitbucket or Azure DevOps</li>
+<li>you want Jira next to your commits</li>
+<li>you prefer an app that many teams have used for years, and a yearly fee is fine</li>
+</ul>
+</section>
+<section>
+<h2>Try Budak next to it</h2>
+<p>There is nothing to move. Both apps read the same repositories on your disk, so you can choose your project folder in Budak and keep GitKraken installed. Commits, branches and stashes made in one show up in the other.</p>
+</section>
+<section class="faq">
+<h2>Questions</h2>
+<details><summary>Is there a free alternative to GitKraken for private repositories?</summary>
+<p>Yes. Budak, SourceGit and GitHub Desktop are all free for private repositories. Budak also handles GitHub and GitLab issues inside the app.</p></details>
+<details><summary>Does Budak run on Linux like GitKraken?</summary>
+<p>Yes. Both run on Windows, macOS and Linux. Budak comes as AppImage, .deb and .rpm.</p></details>
+<details><summary>What do I lose when I switch from GitKraken to Budak?</summary>
+<p>Tools for submodules, worktrees and Git LFS, and the connections to Bitbucket, Azure DevOps and Jira. Budak is also a young app whose installers are not signed yet.</p></details>
+</section>
+<section>
+<h2>Sources</h2>
+<ul>
+<li><a href="https://www.gitkraken.com/pricing">GitKraken plans</a> and the <a href="https://git-scm.com/tools/guis">price on git-scm.com</a></li>
+<li><a href="https://help.gitkraken.com/gitkraken-desktop/integrations/">Services and the plans they need</a>, <a href="https://help.gitkraken.com/gitkraken-desktop/gitlab-self-managed-issues/">issues on self-managed GitLab</a></li>
+<li><a href="https://help.gitkraken.com/gitkraken-desktop/undo-and-redo/">Undo and redo</a>, <a href="https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/">conflict editor</a>, <a href="https://www.gitkraken.com/privacy">privacy policy</a></li>
+</ul>
+<p>Products change. If something here is out of date, <a href="{{repo}}/issues">tell us</a> and we will correct it.</p>
+</section>
+<section class="end">
+<h2>See your own repositories in it</h2>
+<p class="actions">{{download button}} <a href="{{link compare}}">Compare all six clients</a></p>
+<p>Also compared: {{others}}.</p>
+</section>
