@@ -1,0 +1,117 @@
+<!--{"title":"Budak: every Git repository you work on, in one window","description":"Budak is a free desktop app that shows every Git repository you work on, with its commit graph and its GitHub or GitLab issues. Works with your own GitLab server."}-->
+<section class="hero">
+<h1>Every Git repository you work on, in one window</h1>
+<p class="lead">Budak is a free desktop app for developers with more projects than they can keep in their head. It finds the repositories on your computer, draws their history and brings in their issues from GitHub or GitLab.</p>
+<div>
+<p class="actions">{{download button}} <a href="{{repo}}">See the source on GitHub</a></p>
+<p class="note">Windows, macOS and Linux. Free for private repositories and at work.</p>
+</div>
+</section>
+
+{{shot history "Budak with eight repositories on the left and the commit graph of warehouse-api on the right, showing three branches merging into main"}}
+
+<section class="feature" id="features">
+<h2>Pick up where you left off</h2>
+<p>Choose the folder that holds your projects. Budak lists every repository in it, the latest one first, and shows what you left behind: files you have not committed, commits you have not pushed, and work waiting on the server.</p>
+{{shot repos "Eight repositories with their branch, last activity and unfinished work"}}
+</section>
+
+<section class="feature">
+<h2>Read the history of any branch</h2>
+<p>Every branch and tag has its own line in the commit graph, so you can see where work started and where it was merged. Select a commit to see the files it changed and the exact lines.</p>
+{{shot graph "Commit graph in which three branches leave main and merge back"}}
+</section>
+
+<section class="wide">
+<h2>Know what comes next in every project</h2>
+<p>Put your projects on a board: active, waiting, in maintenance or done. Each one has a next step and notes, beside the open issues and unfinished work of its repository. They are Markdown files in a folder you choose, so you can also edit them elsewhere.</p>
+{{shot projects "Board in Budak with projects that are active, waiting or in maintenance, each with its next step and unfinished work"}}
+</section>
+
+<section class="wide">
+<h2>Commit exactly what you mean</h2>
+<p>Put a whole file into the next commit, or only the lines that belong together. Then push. Budak never overwrites the history on your server, and if you and a colleague both have new commits, it asks before merging.</p>
+{{shot changes "Changes of src/stock.py in Budak, with three new lines chosen for the next commit"}}
+</section>
+
+<section class="wide">
+<h2>Switch without losing your place</h2>
+<p>Move to another branch, open a new one from any commit, or pick up one a colleague pushed. If unfinished work is in the way, Budak offers to stash it, and you bring it back when you return.</p>
+{{shot branches "Branch list of warehouse-api in Budak, with four branches on this computer and one that is only on the server"}}
+</section>
+
+<section class="wide">
+<h2>Solve conflicts one at a time</h2>
+<p>Merge or rebase, and if both sides changed the same lines, choose what stays: yours, theirs, both, or your own text. If it gets out of hand, give up and you are back where you started.</p>
+{{shot conflict "A conflict in src/reports.py in Budak, with both versions side by side and the edited result below"}}
+</section>
+
+<section class="wide">
+<h2>Change your mind</h2>
+<p>Tidy your commits before you push them: drag them into order, join two, fix a message. Every step has an undo button, and even changes you threw away can be put back for about a month.</p>
+{{shot edit "Three commits in Budak being put into another order, one of them joined with the next"}}
+</section>
+
+<section class="wide">
+<h2>Handle issues without opening a browser</h2>
+<p>Open an issue, answer it, close it or open it again. GitHub and GitLab look the same in Budak, so switching between a work project and a hobby project takes one click.</p>
+{{shot issues "The issue list of warehouse-api in Budak, with seven open issues and their labels"}}
+</section>
+
+<section class="wide">
+<h2>From branch to merge without the browser</h2>
+<p>Open a request from your branch, and see everything that waits for you in one inbox. Read the changes, comment on a line, or switch to the branch and try it. Then approve and merge.</p>
+{{shot review "A merge request in Budak with its changes, a comment on one line and the number of files"}}
+</section>
+
+<section class="feature">
+<h2>Bring your company's GitLab</h2>
+<p>Budak connects to a GitLab server that your company runs, including one inside a VPN or installed under a sub-path. This is part of the free app. <a href="{{link gitlab}}">Connect your own GitLab server</a>.</p>
+{{shot account "Form for adding a GitLab server by its address and an access token"}}
+</section>
+
+<section class="name" id="name">
+<h2>How do you say Budak?</h2>
+<div class="tree" aria-hidden="true">
+<svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
+</div>
+<p class="say"><strong lang="tr">bu·dak</strong> <span>boo-<b>DAHK</b></span> <span class="ipa">/buˈdak/</span></p>
+<p><button type="button" class="button outline" data-say="{{base}}/assets/budak-word.mp3" hidden>Hear the name</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Hear it in a Turkish sentence</button><noscript><a href="{{base}}/assets/budak-word.mp3">Hear the name</a></noscript></p>
+<p><em>Budak</em> is Turkish for the point on a tree where a branch begins. The sentence you can hear, <span lang="tr">“Budak, ağaçta dalın çıktığı yerdir”</span>, says just that. In Git, that point is where new work starts.</p>
+</section>
+
+<section class="wide">
+<h2>How it compares</h2>
+<p>Budak is young, and the others have been tested by many more people. The table also shows where they do more.</p>
+{{comparison short}}
+<p><a href="{{link compare}}">Full comparison, sources and which one to choose</a></p>
+</section>
+
+<section>
+<h2>What it does not do yet</h2>
+<p>Budak has no tools for submodules, worktrees or Git LFS, cannot split a commit in two, and does not connect to Bitbucket or Azure DevOps. What comes next is in the <a href="{{repo}}/blob/main/ROADMAP.md">roadmap</a>.</p>
+</section>
+
+<section>
+<h2>Your tokens stay on your computer</h2>
+<p>Budak keeps access tokens in the password store of your system and sends each one only to the server it belongs to. There is no Budak account, no server of ours in between, and no tracking.</p>
+</section>
+
+<section class="faq">
+<h2>Questions</h2>
+<details><summary>Is Budak really free?</summary>
+<p>Yes. You can use it for private repositories and at work without paying. There is no paid plan.</p></details>
+<details><summary>Is Budak open source?</summary>
+<p>The source code is public and you can read, change and share it. The license, PolyForm Shield, does not allow anyone to build a competing product from it, so it is not open source by the usual definition. “Source-available” is the accurate term.</p></details>
+<details><summary>Does it work without a GitHub or GitLab account?</summary>
+<p>Yes. The repository list and commit graph work with any Git repository. You need an account only for issues and requests.</p></details>
+<details><summary>Can Budak damage my repositories?</summary>
+<p>It is built not to. Budak never overwrites files Git does not know, not even ignored ones such as <code>.env</code>, and never forces a push. It changes only commits that are not on a server yet, and you can undo that. Changes you discard are kept for about a month, and a branch or stash you delete can be restored right away. Tests run thousands of random actions on real repositories to check that nothing gets lost.</p></details>
+<details><summary>Why does my system warn me when I open it?</summary>
+<p>The builds are not signed with a paid certificate yet. The <a href="{{link download}}">download page</a> explains how to open Budak on Windows and macOS.</p></details>
+</section>
+
+<section class="end">
+<h2>See all your projects at once</h2>
+<p class="actions">{{download button}} <a href="{{repo}}/issues">Report a problem or suggest something</a></p>
+</section>

@@ -1,0 +1,56 @@
+<!--{"title":"Download Budak for Windows, macOS and Linux","description":"Download Budak, the free desktop Git client, for Windows, macOS or Linux, and see how to open it the first time. No account needed."}-->
+<section class="hero">
+<h1>Download Budak</h1>
+<p class="lead">Free, with no account and no trial. Your computer also needs <a href="https://git-scm.com/downloads">Git</a> 2.26 or later.</p>
+<div><p class="note">{{release}}</p></div>
+</section>
+<section id="windows">
+<h2>Windows</h2>
+<p>For Windows 10 and 11, 64-bit.</p>
+{{downloads windows}}
+<h3>Opening it the first time</h3>
+<p>Windows may say that it protected your PC, because the file has no paid certificate yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+</section>
+<section id="macos">
+<h2>macOS</h2>
+<p>For macOS 11 or later. One file for Apple silicon and Intel.</p>
+{{downloads macos}}
+<h3>Opening it the first time</h3>
+<ol>
+<li>Open the file and drag Budak into <strong>Applications</strong>.</li>
+<li>Open Budak. macOS says that it cannot verify the app, because it has no paid certificate yet. Close the message.</li>
+<li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong>.</li>
+</ol>
+<p>You do this once.</p>
+</section>
+<section id="linux">
+<h2>Linux</h2>
+<p>For 64-bit Intel and AMD computers. Choose <code>.deb</code> on Ubuntu 22.04 or Debian 12 and later, <code>.rpm</code> on Fedora, and AppImage elsewhere.</p>
+{{downloads linux}}
+<h3>Installing it</h3>
+<pre tabindex="0"><code># Ubuntu, Debian
+sudo apt install ./Budak-Linux.deb
+
+# Fedora
+sudo dnf install ./Budak-Linux.rpm
+
+# AppImage
+chmod +x Budak-Linux.AppImage
+./Budak-Linux.AppImage</code></pre>
+</section>
+<section>
+<h2>Check your file</h2>
+<p>Each version comes with a <code>SHA256SUMS.txt</code> on the <a href="{{repo}}/releases">releases page</a>. If the sum of your file is in that list, it is the file we published.</p>
+<pre tabindex="0"><code># Windows
+certutil -hashfile Budak-Windows.exe SHA256
+
+# macOS
+shasum -a 256 Budak-macOS.dmg
+
+# Linux
+sha256sum Budak-Linux.*</code></pre>
+</section>
+<section>
+<h2>Updates</h2>
+<p>Budak tells you when a new version is out, but does not install it by itself. Download the new version here and install it over the old one; your folders and accounts stay. The <a href="{{link changelog}}">changelog</a> says what is new.</p>
+</section>

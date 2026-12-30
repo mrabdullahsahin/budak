@@ -1,0 +1,41 @@
+<!--{"title":"Kendi GitLab sunucun için ücretsiz masaüstü istemcisi: Budak'ı beş adımda bağla","description":"Budak'ı şirketinin kendi GitLab sunucusuna nasıl bağlarsın: token oluştur, adresi yaz, issue ve merge request'leri masaüstünde gör. Ücretsiz."}-->
+<section class="hero">
+<h1>Budak'ı kendi GitLab sunucuna bağla</h1>
+<p class="lead">Budak, kendi sunucuna kurduğun GitLab ile ücretsiz çalışır. Sunucunun adresi ve bir kişisel erişim token'ı yeterli; iki dakika kadar sürer.</p>
+</section>
+<section>
+<h2>Beş adımda bağla</h2>
+<ol>
+<li>Sunucundan en az bir projeyi klonla ve klasörünü Budak'a ekle.</li>
+<li>Budak'ta <strong>Ayarlar</strong>'ı aç, <strong>Hesap ekle</strong>'ye bas ve <strong>GitLab</strong>'ı seç.</li>
+<li>Sunucu adresini kendi adresinle değiştir, örneğin <code>https://gitlab.example.com</code>.</li>
+<li><strong>Token oluştur</strong>'a bas. Sunucunun token sayfası, ad ve <code>api</code> yetkisi dolu olarak açılır. Token'ı oluşturup kopyala.</li>
+<li>Token'ı yapıştır ve <strong>Bağla</strong>'ya bas. Budak kaydetmeden önce token'ı dener.</li>
+</ol>
+<p>Artık o sunucudaki repoların issue ve merge request'leri görünür.</p>
+</section>
+<section>
+<h2>Hangi kurulumlarla çalışır?</h2>
+<ul>
+<li>Alt adreste kurulu GitLab, örneğin <code>https://example.com/gitlab</code></li>
+<li>İç içe gruplardaki projeler, örneğin <code>platform/depo/api</code></li>
+<li>Farklı porttaki SSH. Web ve SSH adreslerinin alan adı aynı olmalı.</li>
+<li>VPN arkasındaki sunucular, bilgisayarın VPN'e bağlıyken</li>
+<li>İşletim sisteminin güvendiği şirket içi sertifikalar</li>
+</ul>
+</section>
+<section class="faq">
+<h2>Bağlanmıyorsa</h2>
+<details><summary>Sunucu token'ı reddediyor</summary>
+<p>Token yanlış ya da süresi dolmuş. <code>api</code> yetkisiyle yenisini oluştur ve GitLab.com'a değil bu sunucuya ait olduğunu kontrol et.</p></details>
+<details><summary>Budak sunucuya ulaşamıyor</summary>
+<p>Aynı adresi aynı bilgisayardaki tarayıcıda aç. Orada açılıyorsa sorun büyük olasılıkla sertifikadadır: Şirketinin kök sertifikasını yalnızca tarayıcıya değil, işletim sistemine de kur.</p></details>
+<details><summary>Repo hâlâ hesap bağlamamı istiyor</summary>
+<p>Reponun uzak adresindeki alan adı, yazdığın sunucu adresinden farklı. Hangisini kullandığını <code>git remote -v</code> ile görebilirsin.</p></details>
+<details><summary>GitLab neden tam api yetkisi istiyor?</summary>
+<p>GitLab'da issue açıp kapatmaya yeten daha dar bir yetki yok. Budak bu yetkiyi yalnızca issue, yorum ve merge request listesi için kullanır.</p></details>
+</section>
+<section class="end">
+<h2>Kendi sunucunla dene</h2>
+<p class="actions">{{download button}} <a href="{{link compare}}">Diğer istemcilerle karşılaştır</a></p>
+</section>

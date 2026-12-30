@@ -1,0 +1,572 @@
+[
+ {
+  "name": "warehouse-api",
+  "kind": "gitlab",
+  "project": "platform/warehouse/warehouse-api",
+  "branch": "main",
+  "ahead": 1,
+  "behind": 0,
+  "changed": 2,
+  "commits": [
+   {
+    "sha": "109c869c012722ad807ee8e9c2b0181ca64d79b3",
+    "parents": [
+     "b43fbb096f47282939fb90cae1df7084a7d4043a"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 19783,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "perf: load stock in batches of 500",
+    "files": [
+     {
+      "path": "src/api.py",
+      "oldPath": null,
+      "added": 5,
+      "removed": 0,
+      "diff": "diff --git a/src/api.py b/src/api.py\nindex a0206f4..a79c5e0 100644\n--- a/src/api.py\n+++ b/src/api.py\n@@ -1,2 +1,7 @@\n def list_stock(query=None):\n     return search(query)\n+BATCH = 500\n+\n+def batches(ids):\n+    for i in range(0, len(ids), BATCH):\n+        yield ids[i:i + BATCH]\n"
+     }
+    ]
+   },
+   {
+    "sha": "81b48d40be8f463c29066060e6b4ae9d3b0df50e",
+    "parents": [
+     "41b6862025e32081261253ce5983a6784c2399bd"
+    ],
+    "author": "Mina Park",
+    "email": "mina@example.com",
+    "age": 626743,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "feature/reports",
+      "head": false
+     }
+    ],
+    "subject": "refactor: share the report header",
+    "files": [
+     {
+      "path": "src/header.py",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/src/header.py b/src/header.py\nnew file mode 100644\nindex 0000000..ad11b72\n--- /dev/null\n+++ b/src/header.py\n@@ -0,0 +1 @@\n+HEADER = ['sku', 'quantity']\n"
+     }
+    ]
+   },
+   {
+    "sha": "b43fbb096f47282939fb90cae1df7084a7d4043a",
+    "parents": [
+     "5db55d32fd69aefbb747b77f979ecb2907b94a32",
+     "1d9020de0f09ea1dd67cf74900207bb7d864f1cc"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 652663,
+    "refs": [
+     {
+      "kind": "remote",
+      "name": "origin/main",
+      "head": false
+     }
+    ],
+    "subject": "Merge branch 'fix/rounding'",
+    "files": [
+     {
+      "path": "src/reports.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/reports.py b/src/reports.py\nnew file mode 100644\nindex 0000000..9e25733\n--- /dev/null\n+++ b/src/reports.py\n@@ -0,0 +1,2 @@\n+def total(rows):\n+    return round(sum(rows), 2)\n"
+     }
+    ]
+   },
+   {
+    "sha": "1d9020de0f09ea1dd67cf74900207bb7d864f1cc",
+    "parents": [
+     "5db55d32fd69aefbb747b77f979ecb2907b94a32"
+    ],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 678583,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "fix/rounding",
+      "head": false
+     }
+    ],
+    "subject": "fix: round totals to two decimals",
+    "files": [
+     {
+      "path": "src/reports.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/reports.py b/src/reports.py\nnew file mode 100644\nindex 0000000..9e25733\n--- /dev/null\n+++ b/src/reports.py\n@@ -0,0 +1,2 @@\n+def total(rows):\n+    return round(sum(rows), 2)\n"
+     }
+    ]
+   },
+   {
+    "sha": "5db55d32fd69aefbb747b77f979ecb2907b94a32",
+    "parents": [
+     "850894b2a0e284717ef79e88242443d2ed3514c1"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 704503,
+    "refs": [],
+    "subject": "docs: explain local setup",
+    "files": [
+     {
+      "path": "README.md",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/README.md b/README.md\nnew file mode 100644\nindex 0000000..dce8af4\n--- /dev/null\n+++ b/README.md\n@@ -0,0 +1 @@\n+# Warehouse API\n"
+     }
+    ]
+   },
+   {
+    "sha": "41b6862025e32081261253ce5983a6784c2399bd",
+    "parents": [
+     "75a69b0e5dfdcd5f321e1fe31a1d1b958942c3b6"
+    ],
+    "author": "Mina Park",
+    "email": "mina@example.com",
+    "age": 730423,
+    "refs": [],
+    "subject": "feat: export reports as CSV",
+    "files": [
+     {
+      "path": "src/reports.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/reports.py b/src/reports.py\nindex 530dfca..3e1bc23 100644\n--- a/src/reports.py\n+++ b/src/reports.py\n@@ -1,2 +1,4 @@\n def daily():\n     return []\n+def to_csv(rows):\n+    return '\\n'.join(','.join(r) for r in rows)\n"
+     }
+    ]
+   },
+   {
+    "sha": "850894b2a0e284717ef79e88242443d2ed3514c1",
+    "parents": [
+     "f525db8424271a0cc4f81ab704ddbf877dcf8e68",
+     "d6a82f26c70f00b5f01e261e89ab3bc8177ac658"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 756343,
+    "refs": [
+     {
+      "kind": "tag",
+      "name": "v1.1.0",
+      "head": false
+     }
+    ],
+    "subject": "Merge branch 'feature/barcode'",
+    "files": [
+     {
+      "path": "src/barcode.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/barcode.py b/src/barcode.py\nnew file mode 100644\nindex 0000000..d0f8fce\n--- /dev/null\n+++ b/src/barcode.py\n@@ -0,0 +1,2 @@\n+def parse(code):\n+    return code.strip()\n"
+     },
+     {
+      "path": "tests/test_barcode.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/tests/test_barcode.py b/tests/test_barcode.py\nnew file mode 100644\nindex 0000000..368f8a4\n--- /dev/null\n+++ b/tests/test_barcode.py\n@@ -0,0 +1,2 @@\n+def test_damaged():\n+    pass\n"
+     }
+    ]
+   },
+   {
+    "sha": "d6a82f26c70f00b5f01e261e89ab3bc8177ac658",
+    "parents": [
+     "52e6e95b38452d11a2d4607c44584410b153b1c6"
+    ],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 782263,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "feature/barcode",
+      "head": false
+     }
+    ],
+    "subject": "test: cover damaged barcodes",
+    "files": [
+     {
+      "path": "tests/test_barcode.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/tests/test_barcode.py b/tests/test_barcode.py\nnew file mode 100644\nindex 0000000..368f8a4\n--- /dev/null\n+++ b/tests/test_barcode.py\n@@ -0,0 +1,2 @@\n+def test_damaged():\n+    pass\n"
+     }
+    ]
+   },
+   {
+    "sha": "75a69b0e5dfdcd5f321e1fe31a1d1b958942c3b6",
+    "parents": [
+     "f525db8424271a0cc4f81ab704ddbf877dcf8e68"
+    ],
+    "author": "Mina Park",
+    "email": "mina@example.com",
+    "age": 808183,
+    "refs": [],
+    "subject": "feat: daily stock report",
+    "files": [
+     {
+      "path": "src/reports.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/reports.py b/src/reports.py\nnew file mode 100644\nindex 0000000..530dfca\n--- /dev/null\n+++ b/src/reports.py\n@@ -0,0 +1,2 @@\n+def daily():\n+    return []\n"
+     }
+    ]
+   },
+   {
+    "sha": "f525db8424271a0cc4f81ab704ddbf877dcf8e68",
+    "parents": [
+     "a1ad8419abff7c49a5dbe5d9a2fb37ba3d794b72"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 834103,
+    "refs": [],
+    "subject": "fix: reject negative quantities",
+    "files": [
+     {
+      "path": "src/stock.py",
+      "oldPath": null,
+      "added": 4,
+      "removed": 0,
+      "diff": "diff --git a/src/stock.py b/src/stock.py\nindex 30e11ef..e3d132e 100644\n--- a/src/stock.py\n+++ b/src/stock.py\n@@ -2,3 +2,7 @@ class Stock:\n     def __init__(self, sku, quantity=0):\n         self.sku = sku\n         self.quantity = quantity\n+    def remove(self, n):\n+        if n > self.quantity:\n+            raise ValueError('not enough stock')\n+        self.quantity -= n\n"
+     }
+    ]
+   },
+   {
+    "sha": "52e6e95b38452d11a2d4607c44584410b153b1c6",
+    "parents": [
+     "a1ad8419abff7c49a5dbe5d9a2fb37ba3d794b72"
+    ],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 860023,
+    "refs": [],
+    "subject": "feat: read EAN-13 barcodes",
+    "files": [
+     {
+      "path": "src/barcode.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/barcode.py b/src/barcode.py\nnew file mode 100644\nindex 0000000..d0f8fce\n--- /dev/null\n+++ b/src/barcode.py\n@@ -0,0 +1,2 @@\n+def parse(code):\n+    return code.strip()\n"
+     }
+    ]
+   },
+   {
+    "sha": "a1ad8419abff7c49a5dbe5d9a2fb37ba3d794b72",
+    "parents": [
+     "b3d16b169d3cd8c7ef548413651ccf97a3938397"
+    ],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 885943,
+    "refs": [
+     {
+      "kind": "tag",
+      "name": "v1.0.0",
+      "head": false
+     }
+    ],
+    "subject": "feat: list and search stock",
+    "files": [
+     {
+      "path": "src/api.py",
+      "oldPath": null,
+      "added": 2,
+      "removed": 0,
+      "diff": "diff --git a/src/api.py b/src/api.py\nnew file mode 100644\nindex 0000000..a0206f4\n--- /dev/null\n+++ b/src/api.py\n@@ -0,0 +1,2 @@\n+def list_stock(query=None):\n+    return search(query)\n"
+     }
+    ]
+   },
+   {
+    "sha": "b3d16b169d3cd8c7ef548413651ccf97a3938397",
+    "parents": [],
+    "author": "Elif Kaya",
+    "email": "elif@example.com",
+    "age": 911863,
+    "refs": [],
+    "subject": "feat: add stock model",
+    "files": [
+     {
+      "path": "src/stock.py",
+      "oldPath": null,
+      "added": 4,
+      "removed": 0,
+      "diff": "diff --git a/src/stock.py b/src/stock.py\nnew file mode 100644\nindex 0000000..30e11ef\n--- /dev/null\n+++ b/src/stock.py\n@@ -0,0 +1,4 @@\n+class Stock:\n+    def __init__(self, sku, quantity=0):\n+        self.sku = sku\n+        self.quantity = quantity\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "storefront",
+  "kind": "github",
+  "project": "example/storefront",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 3,
+  "commits": [
+   {
+    "sha": "aa75c081668a73afd93ae3e54d39b0885d7d0df6",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 79543,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "mobile-app",
+  "kind": "gitlab",
+  "project": "platform/mobile-app",
+  "branch": "feature/offline-mode",
+  "ahead": 0,
+  "behind": 2,
+  "changed": 0,
+  "commits": [
+   {
+    "sha": "13b7fce928efb995152f00098153946d57e1aee1",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 174583,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "feature/offline-mode",
+      "head": true
+     },
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": false
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "infra",
+  "kind": "gitlab",
+  "project": "platform/infra",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 0,
+  "commits": [
+   {
+    "sha": "93454aa0748e4bc8e85d37040dd0069c24217f4b",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 347383,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "design-tokens",
+  "kind": "github",
+  "project": "example/design-tokens",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 1,
+  "commits": [
+   {
+    "sha": "79d4fd1195217cfccdb1224b5acb1d233151f4a4",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 1038583,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "billing-worker",
+  "kind": "gitlab",
+  "project": "platform/billing-worker",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 0,
+  "commits": [
+   {
+    "sha": "ede3ce1bc6af2638924f0511e3471a2e5b5c1a5b",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 2248183,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "docs-site",
+  "kind": "github",
+  "project": "example/docs-site",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 0,
+  "commits": [
+   {
+    "sha": "ac3b26767b388498db8c7942cd158cf250b745ab",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 4148983,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "legacy-import",
+  "kind": "gitlab",
+  "project": "archive/legacy-import",
+  "branch": "main",
+  "ahead": 0,
+  "behind": 0,
+  "changed": 0,
+  "commits": [
+   {
+    "sha": "5e34fe1b93844572a5a3e3179175e758792d6bb8",
+    "parents": [],
+    "author": "Tom Becker",
+    "email": "tom@example.com",
+    "age": 37153783,
+    "refs": [
+     {
+      "kind": "branch",
+      "name": "main",
+      "head": true
+     }
+    ],
+    "subject": "chore: initial commit",
+    "files": [
+     {
+      "path": "a.txt",
+      "oldPath": null,
+      "added": 1,
+      "removed": 0,
+      "diff": "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n"
+     }
+    ]
+   }
+  ]
+ }
+]

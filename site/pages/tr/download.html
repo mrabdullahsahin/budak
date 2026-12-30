@@ -1,0 +1,56 @@
+<!--{"title":"Budak'ı indir: Windows, macOS ve Linux","description":"Ücretsiz masaüstü Git istemcisi Budak'ı Windows, macOS veya Linux için indir, ilk açılışta ne yapacağını gör. Hesap gerekmez."}-->
+<section class="hero">
+<h1>Budak'ı indir</h1>
+<p class="lead">Ücretsiz; hesap açman gerekmez, deneme süresi yok. Bilgisayarında <a href="https://git-scm.com/downloads">Git</a> 2.26 veya sonrası da kurulu olmalı.</p>
+<div><p class="note">{{release}}</p></div>
+</section>
+<section id="windows">
+<h2>Windows</h2>
+<p>64 bit Windows 10 ve 11 için.</p>
+{{downloads windows}}
+<h3>İlk açılış</h3>
+<p>Dosyanın henüz ücretli bir sertifikası olmadığı için Windows, bilgisayarını koruduğunu söyleyebilir. <strong>Ek bilgi</strong>'ye, sonra <strong>Yine de çalıştır</strong>'a bas.</p>
+</section>
+<section id="macos">
+<h2>macOS</h2>
+<p>macOS 11 ve sonrası için. Apple ve Intel işlemciler için tek dosya.</p>
+{{downloads macos}}
+<h3>İlk açılış</h3>
+<ol>
+<li>Dosyayı aç ve Budak'ı <strong>Uygulamalar</strong> klasörüne sürükle.</li>
+<li>Budak'ı aç. Henüz ücretli bir sertifikası olmadığı için macOS uygulamayı doğrulayamadığını söyler. Mesajı kapat.</li>
+<li><strong>Sistem Ayarları → Gizlilik ve Güvenlik</strong> bölümüne git, aşağı in ve <strong>Yine de Aç</strong>'a bas.</li>
+</ol>
+<p>Bunu yalnızca bir kez yaparsın.</p>
+</section>
+<section id="linux">
+<h2>Linux</h2>
+<p>64 bit Intel ve AMD bilgisayarlar için. Ubuntu 22.04, Debian 12 ve sonrasında <code>.deb</code>, Fedora'da <code>.rpm</code>, diğerlerinde AppImage seç.</p>
+{{downloads linux}}
+<h3>Kurulum</h3>
+<pre tabindex="0"><code># Ubuntu, Debian
+sudo apt install ./Budak-Linux.deb
+
+# Fedora
+sudo dnf install ./Budak-Linux.rpm
+
+# AppImage
+chmod +x Budak-Linux.AppImage
+./Budak-Linux.AppImage</code></pre>
+</section>
+<section>
+<h2>Dosyanı doğrula</h2>
+<p>Her sürümün yanında, <a href="{{repo}}/releases">sürümler sayfasında</a> bir <code>SHA256SUMS.txt</code> bulunur. Dosyanın özeti o listedeyse, elindeki bizim yayınladığımız dosyadır.</p>
+<pre tabindex="0"><code># Windows
+certutil -hashfile Budak-Windows.exe SHA256
+
+# macOS
+shasum -a 256 Budak-macOS.dmg
+
+# Linux
+sha256sum Budak-Linux.*</code></pre>
+</section>
+<section>
+<h2>Güncelleme</h2>
+<p>Budak yeni sürüm çıkınca haber verir, ama kendiliğinden kurmaz. Yeni sürümü buradan indirip eskisinin üzerine kur; klasörlerin ve hesapların kalır. Neyin değiştiğini <a href="{{link changelog}}">sürüm notlarında</a> görebilirsin.</p>
+</section>

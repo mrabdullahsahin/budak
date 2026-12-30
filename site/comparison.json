@@ -1,0 +1,134 @@
+{
+  "products": ["Budak", "GitKraken Desktop", "SmartGit", "Fork", "GitHub Desktop", "SourceGit"],
+  "rows": [
+    { "short": true, "name": { "en": "Price", "tr": "Fiyat" }, "values": [
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }],
+      ["part", { "en": "Free, or from $48 per user a year", "tr": "Ücretsiz ya da kişi başı yılda 48 dolardan" }],
+      ["part", { "en": "Free for non-commercial use, otherwise $59 per user a year", "tr": "Ticari olmayan kullanımda ücretsiz, yoksa kişi başı yılda 59 dolar" }],
+      ["part", { "en": "$59.99, free evaluation", "tr": "59,99 dolar, ücretsiz deneme" }],
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }],
+      ["yes", { "en": "Free", "tr": "Ücretsiz" }] ] },
+    { "short": true, "name": { "en": "Private repositories at work without paying", "tr": "İşte özel repolarla ücretsiz kullanım" }, "values": [
+      "yes", "no", "no", "no", "yes", "yes" ] },
+    { "name": { "en": "State of all repositories on one screen", "tr": "Tüm repoların durumu tek ekranda" }, "values": [
+      "yes",
+      ["part", { "en": "Groups repositories in workspaces", "tr": "Repoları çalışma alanlarında gruplar" }],
+      ["part", { "en": "Repository list", "tr": "Repo listesi" }],
+      ["part", { "en": "Repository list", "tr": "Repo listesi" }],
+      "yes",
+      "yes" ] },
+    { "name": { "en": "One inbox for issues and requests", "tr": "Issue ve istekler için tek gelen kutusu" }, "values": [
+      "yes",
+      ["part", { "en": "With a GitKraken account", "tr": "GitKraken hesabıyla" }],
+      "",
+      ["part", { "en": "GitHub notifications", "tr": "GitHub bildirimleri" }],
+      "",
+      "" ] },
+    { "short": true, "name": { "en": "Commit, pull and push", "tr": "Commit, pull ve push" }, "values": [
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "name": { "en": "Commit single lines", "tr": "Tek tek satır commit'leme" }, "values": [
+      "yes",
+      "yes",
+      "yes",
+      "yes",
+      "yes",
+      "yes" ] },
+    { "name": { "en": "Branches and stash", "tr": "Dallar ve stash" }, "values": [
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Rebase", "tr": "Rebase" }, "values": [
+      "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "name": { "en": "Conflict editor", "tr": "Çakışma editörü" }, "values": [
+      "yes",
+      ["part", { "en": "Paid plans", "tr": "Ücretli planda" }],
+      "yes",
+      "yes",
+      ["part", { "en": "Opens your editor, or uses Copilot", "tr": "Kendi editörünü açar ya da Copilot kullanır" }],
+      "yes" ] },
+    { "name": { "en": "Undo Git actions", "tr": "Git işlemlerini geri alma" }, "values": [
+      "yes",
+      "yes",
+      ["part", { "en": "Shows the reflog and lost commits", "tr": "Reflog'u ve kayıp commit'leri gösterir" }],
+      ["part", { "en": "Restores lost commits", "tr": "Kayıp commit'leri geri getirir" }],
+      ["part", { "en": "Commits that are not pushed", "tr": "Push'lanmamış commit'ler" }],
+      ["part", { "en": "Shows lost commits", "tr": "Kayıp commit'leri gösterir" }] ] },
+    { "name": { "en": "Get discarded changes back", "tr": "Atılan değişiklikleri kurtarma" }, "values": [
+      ["yes", { "en": "For about a month", "tr": "Yaklaşık bir ay" }],
+      ["part", { "en": "With undo, right after", "tr": "Hemen ardından, geri alarak" }],
+      "",
+      "",
+      ["yes", { "en": "From the system's trash", "tr": "Sistemin çöp kutusundan" }],
+      "no" ] },
+    { "name": { "en": "File history and blame", "tr": "Dosya geçmişi ve blame" }, "values": [
+      "yes",
+      "yes",
+      "yes",
+      "yes",
+      "",
+      "yes" ] },
+    { "name": { "en": "Submodules, worktrees and Git LFS", "tr": "Submodule, worktree ve Git LFS" }, "values": [
+      "no",
+      "yes",
+      "yes",
+      "yes",
+      ["part", { "en": "Worktrees; LFS is set up on the command line", "tr": "Worktree; LFS komut satırından ayarlanır" }],
+      "yes" ] },
+    { "short": true, "name": { "en": "Create issues inside the app", "tr": "Uygulama içinden issue açma" }, "values": [
+      "yes",
+      ["part", { "en": "Paid plans; free plan is view only", "tr": "Ücretli planda; ücretsiz planda yalnızca görüntüleme" }],
+      "", "",
+      ["no", { "en": "Opens the browser", "tr": "Tarayıcıyı açar" }],
+      "" ] },
+    { "short": true, "name": { "en": "Connect to your own GitLab server", "tr": "Kendi GitLab sunucuna bağlanma" }, "values": [
+      "yes",
+      ["part", { "en": "Paid plans", "tr": "Ücretli planda" }],
+      ["part", { "en": "Commercial license", "tr": "Ticari lisansla" }],
+      "yes", "",
+      ["part", { "en": "Starts merge requests", "tr": "Merge request başlatır" }] ] },
+    { "name": { "en": "Review pull requests inside the app", "tr": "Uygulama içinde pull request inceleme" }, "values": [
+      "yes", "yes", "yes", "",
+      ["no", { "en": "On GitHub", "tr": "GitHub'da" }],
+      "" ] },
+    { "name": { "en": "CI results", "tr": "CI sonuçları" }, "values": [
+      "yes",
+      ["part", { "en": "On pull requests", "tr": "Pull request'lerde" }],
+      "yes",
+      "",
+      ["part", { "en": "On pull requests", "tr": "Pull request'lerde" }],
+      "" ] },
+    { "name": { "en": "Bitbucket, Azure DevOps and Gitea", "tr": "Bitbucket, Azure DevOps ve Gitea" }, "values": [
+      "no",
+      ["part", { "en": "Bitbucket and Azure DevOps", "tr": "Bitbucket ve Azure DevOps" }],
+      ["part", { "en": "Bitbucket and Azure DevOps", "tr": "Bitbucket ve Azure DevOps" }],
+      ["part", { "en": "Bitbucket and Gitea; starts pull requests on Azure DevOps", "tr": "Bitbucket ve Gitea; Azure DevOps'ta pull request başlatır" }],
+      "",
+      ["part", { "en": "Starts pull requests", "tr": "Pull request başlatır" }] ] },
+    { "name": { "en": "Commit graph", "tr": "Commit graph" }, "values": [ "yes", "yes", "yes", "yes", "", "yes" ] },
+    { "name": { "en": "Windows and macOS", "tr": "Windows ve macOS" }, "values": [ "yes", "yes", "yes", "yes", "yes", "yes" ] },
+    { "short": true, "name": { "en": "Linux", "tr": "Linux" }, "values": [ "yes", "yes", "yes", "no", ["no", { "en": "Community build", "tr": "Topluluk sürümü" }], "yes" ] },
+    { "name": { "en": "Works without an account", "tr": "Hesap açmadan kullanım" }, "values": [
+      "yes",
+      ["part", { "en": "Hosting services need a sign-in", "tr": "Barındırma servisleri için giriş gerekir" }],
+      "",
+      "",
+      "yes",
+      "" ] },
+    { "name": { "en": "Collects no usage data", "tr": "Kullanım verisi toplamaz" }, "values": [
+      "yes",
+      ["no", { "en": "Collects usage data", "tr": "Kullanım verisi toplar" }],
+      ["part", { "en": "Can be turned off", "tr": "Kapatılabilir" }],
+      "",
+      ["part", { "en": "Can be turned off", "tr": "Kapatılabilir" }],
+      "" ] },
+    { "name": { "en": "Installs updates by itself", "tr": "Güncellemeleri kendi kurar" }, "values": [
+      ["no", { "en": "Tells you about new versions", "tr": "Yeni sürümü haber verir" }],
+      "",
+      "yes",
+      "",
+      "yes",
+      ["no", { "en": "Tells you about new versions", "tr": "Yeni sürümü haber verir" }] ] },
+    { "name": { "en": "Source code", "tr": "Kaynak kodu" }, "values": [
+      ["part", { "en": "Public, PolyForm Shield", "tr": "Açık, PolyForm Shield" }],
+      ["no", { "en": "Closed", "tr": "Kapalı" }], ["no", { "en": "Closed", "tr": "Kapalı" }], ["no", { "en": "Closed", "tr": "Kapalı" }],
+      ["yes", { "en": "Open source, MIT", "tr": "Açık kaynak, MIT" }], ["yes", { "en": "Open source, MIT", "tr": "Açık kaynak, MIT" }] ] }
+  ]
+}

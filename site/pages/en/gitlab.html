@@ -1,0 +1,41 @@
+<!--{"title":"A free desktop client for self-hosted GitLab: connect Budak in five steps","description":"How to connect Budak to a GitLab server that your company runs: create a token, enter the address, and see issues and merge requests on your desktop. Free."}-->
+<section class="hero">
+<h1>Connect Budak to your own GitLab server</h1>
+<p class="lead">Budak works with self-managed GitLab for free. You need the address of your server and a personal access token, and it takes about two minutes.</p>
+</section>
+<section>
+<h2>Connect in five steps</h2>
+<ol>
+<li>Clone at least one project from your server, and add its folder to Budak.</li>
+<li>In Budak, open <strong>Settings</strong>, press <strong>Add account</strong> and choose <strong>GitLab</strong>.</li>
+<li>Replace the server address with yours, such as <code>https://gitlab.example.com</code>.</li>
+<li>Press <strong>Create a token</strong>. The token page of your server opens with the name and the <code>api</code> scope filled in. Create the token and copy it.</li>
+<li>Paste the token and press <strong>Connect</strong>. Budak checks it before saving.</li>
+</ol>
+<p>Repositories from that server now show their issues and merge requests.</p>
+</section>
+<section>
+<h2>Which setups work</h2>
+<ul>
+<li>GitLab under a sub-path, such as <code>https://example.com/gitlab</code></li>
+<li>Projects in nested groups, such as <code>platform/warehouse/api</code></li>
+<li>SSH on another port. The web address and the SSH address need the same host name.</li>
+<li>Servers behind a VPN, as long as your computer is connected</li>
+<li>Internal certificates, if your operating system trusts them</li>
+</ul>
+</section>
+<section class="faq">
+<h2>If it does not connect</h2>
+<details><summary>The server rejects the token</summary>
+<p>The token is wrong or has expired. Create a new one with the <code>api</code> scope and check that it belongs to this server, not to GitLab.com.</p></details>
+<details><summary>Budak cannot reach the server</summary>
+<p>Open the same address in a browser on the same computer. If it opens there, the certificate is the likely cause: install your company's root certificate in the operating system, not only in the browser.</p></details>
+<details><summary>A repository still asks for an account</summary>
+<p>The host in its remote address differs from the server address you entered. Run <code>git remote -v</code> to see which host the repository uses.</p></details>
+<details><summary>Why does GitLab need the full api scope?</summary>
+<p>GitLab has no narrower scope that allows creating and closing issues. Budak uses it only for issues, comments and merge request lists.</p></details>
+</section>
+<section class="end">
+<h2>Try it with your server</h2>
+<p class="actions">{{download button}} <a href="{{link compare}}">Compare it with other clients</a></p>
+</section>

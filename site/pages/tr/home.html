@@ -1,0 +1,117 @@
+<!--{"title":"Budak: bütün Git repoların tek pencerede","description":"Budak, üzerinde çalıştığın bütün Git repolarını commit graph'ı ve GitHub ya da GitLab issue'larıyla gösteren ücretsiz bir masaüstü uygulaması. Kendi GitLab sunucunla da çalışır."}-->
+<section class="hero">
+<h1>Bütün Git repoların tek pencerede</h1>
+<p class="lead">Budak, projeleri aklında tutamayacağı kadar çoğalan geliştiriciler için ücretsiz bir masaüstü uygulaması. Bilgisayarındaki repoları bulur, geçmişlerini çizer, issue'larını GitHub'dan veya GitLab'dan getirir.</p>
+<div>
+<p class="actions">{{download button}} <a href="{{repo}}">Kaynak koduna bak</a></p>
+<p class="note">Windows, macOS ve Linux. Özel repolarda ve iş yerinde de ücretsiz.</p>
+</div>
+</section>
+
+{{shot history "Budak penceresi: solda sekiz repo, sağda warehouse-api reposunun main dalına birleşen üç dallı commit graph'ı"}}
+
+<section class="feature" id="features">
+<h2>Kaldığın yerden devam et</h2>
+<p>Projelerinin durduğu klasörü seç. Budak içindeki bütün repoları, en son çalıştığın en üstte olacak şekilde listeler. Yarım bıraktıklarını da gösterir: commit'lemediğin dosyalar, göndermediğin commit'ler, sunucuda seni bekleyenler.</p>
+{{shot repos "Dalı, son hareketi ve yarım kalan işiyle sekiz repo"}}
+</section>
+
+<section class="feature">
+<h2>Her dalın geçmişini oku</h2>
+<p>Commit graph'ta her dalın ve tag'in yeri belli; bir işin nerede başlayıp nerede birleştiğini görürsün. Bir commit seç, değiştirdiği dosyalara ve satırlara bak.</p>
+{{shot graph "Üç dalın main'den ayrılıp yeniden birleştiği commit graph"}}
+</section>
+
+<section class="wide">
+<h2>Her projede sırada ne var, bil</h2>
+<p>Projelerini bir panoya koy: aktif, beklemede, bakımda veya bitti. Her birinin sıradaki adımı ve notları, reposundaki açık issue'ların ve yarım işlerin yanında durur. Hepsi seçtiğin klasördeki Markdown dosyalarıdır, istersen başka programla da düzenlersin.</p>
+{{shot projects "Budak'ta aktif, beklemede ve bakımda olan projelerin panosu; her kartta sıradaki adım ve yarım işler"}}
+</section>
+
+<section class="wide">
+<h2>Tam istediğini commit'le</h2>
+<p>Sonraki commit'e dosyanın tamamını ya da yalnızca birbiriyle ilgili satırları ekle, sonra push'la. Budak sunucundaki geçmişin üzerine asla yazmaz; hem sende hem arkadaşında yeni commit varsa birleştirmeden önce sorar.</p>
+{{shot changes "Budak'ta src/stock.py değişiklikleri; sonraki commit için üç yeni satır seçili"}}
+</section>
+
+<section class="wide">
+<h2>Dal değiştir, işin yarım kalmasın</h2>
+<p>Başka bir dala geç, istediğin commit'ten yeni dal aç ya da arkadaşının gönderdiği dalı al. Yarım işin yolu kapatıyorsa Budak onu stash'lemeyi önerir, döndüğünde geri getirirsin.</p>
+{{shot branches "Budak'ta warehouse-api dalları; dördü bu bilgisayarda, biri yalnızca sunucuda"}}
+</section>
+
+<section class="wide">
+<h2>Çakışmaları tek tek çöz</h2>
+<p>Birleştir veya rebase yap. İki taraf aynı satırları değiştirdiyse neyin kalacağını sen seç: seninki, onlarınki, ikisi birden ya da kendi yazdığın. İşin içinden çıkamazsan vazgeç, başladığın yere dönersin.</p>
+{{shot conflict "Budak'ta src/reports.py dosyasındaki bir çakışma; iki hali yan yana, düzenlenen sonuç altta"}}
+</section>
+
+<section class="wide">
+<h2>Fikrini değiştirebilirsin</h2>
+<p>Göndermeden önce commit'lerini topla: sürükleyip sırala, ikisini birleştir, iletisini düzelt. Her adımın bir geri al düğmesi var. Attığın değişiklikleri bile yaklaşık bir ay boyunca geri koyabilirsin.</p>
+{{shot edit "Budak'ta sırası değiştirilen üç commit; biri alttakiyle birleştiriliyor"}}
+</section>
+
+<section class="wide">
+<h2>Issue'lar için tarayıcı açma</h2>
+<p>Issue aç, yanıtla, kapat, yeniden aç. GitHub ve GitLab Budak'ta aynı görünür; iş projesinden kendi projene geçmek tek tık.</p>
+{{shot issues "Budak'ta warehouse-api reposunun etiketleriyle birlikte yedi açık issue'su"}}
+</section>
+
+<section class="wide">
+<h2>Daldan birleştirmeye, tarayıcıya geçmeden</h2>
+<p>Dalından istek aç, seni bekleyen her şeyi tek gelen kutusunda gör. Değişiklikleri oku, satıra yorum yaz ya da dala geçip kendin dene. Sonra onayla ve birleştir.</p>
+{{shot review "Budak'ta bir merge request; değişiklikleri, bir satıra yazılmış yorum ve dosya sayısı"}}
+</section>
+
+<section class="feature">
+<h2>Şirketinin GitLab'ını bağla</h2>
+<p>Budak, şirketinin kendi kurduğu GitLab sunucusuna bağlanır; VPN arkasında ya da alt adreste kurulu olsa da çalışır. Bu özellik de ücretsiz. <a href="{{link gitlab}}">Kendi GitLab sunucunu bağla</a>.</p>
+{{shot account "Adres ve erişim token'ıyla GitLab sunucusu ekleme formu"}}
+</section>
+
+<section class="name" id="name">
+<h2>Adı nereden geliyor?</h2>
+<div class="tree" aria-hidden="true">
+<svg viewBox="0 0 640 220" fill="none"><path class="trunk" d="M0 170H640" pathLength="1"/><path class="branch" d="M250 170C330 170 330 60 420 60H600" pathLength="1"/><circle class="knot" cx="250" cy="170" r="13"/><circle class="bud" cx="600" cy="60" r="11"/></svg>
+</div>
+<p class="say"><strong>bu·dak</strong> <span class="ipa">/buˈdak/</span></p>
+<p><button type="button" class="button outline" data-say="{{base}}/assets/budak-word.mp3" hidden>Adı dinle</button> <button type="button" class="plain" data-say="{{base}}/assets/budak-sentence.mp3" hidden>Cümle içinde dinle</button><noscript><a href="{{base}}/assets/budak-word.mp3">Adı dinle</a></noscript></p>
+<p>Budak, ağaçta dalın çıktığı yerdir. Git'te de yeni bir iş tam orada, dalın gövdeden ayrıldığı noktada başlar. “Dal budak salmak” ise yayılıp çoğalmak demek; projelerin de zamanla yaptığı bu.</p>
+</section>
+
+<section class="wide">
+<h2>Diğerleriyle karşılaştırma</h2>
+<p>Budak henüz genç, diğerlerini çok daha fazla kişi denedi. Onların nerede daha fazlasını yaptığı da tabloda yazıyor.</p>
+{{comparison short}}
+<p><a href="{{link compare}}">Tam karşılaştırma, kaynaklar ve hangisini seçmelisin</a></p>
+</section>
+
+<section>
+<h2>Henüz yapmadıkları</h2>
+<p>Submodule, worktree ve Git LFS için ayrı araçları yok, bir commit'i ikiye bölemez, Bitbucket'a ve Azure DevOps'a bağlanmaz. Sırada ne olduğu <a href="{{repo}}/blob/main/ROADMAP.md">yol haritasında</a>.</p>
+</section>
+
+<section>
+<h2>Token'ların bilgisayarında kalır</h2>
+<p>Budak erişim token'larını sisteminin parola kasasında tutar ve her birini yalnızca ait olduğu sunucuya gönderir. Budak hesabı yok, arada bize ait bir sunucu yok, takip yok.</p>
+</section>
+
+<section class="faq">
+<h2>Sorular</h2>
+<details><summary>Budak gerçekten ücretsiz mi?</summary>
+<p>Evet. Özel repolarda ve iş yerinde de para ödemeden kullanabilirsin. Ücretli plan yok.</p></details>
+<details><summary>Budak açık kaynak mı?</summary>
+<p>Kaynak kodu herkese açık; okuyabilir, değiştirebilir ve paylaşabilirsin. PolyForm Shield lisansı, koddan rakip bir ürün çıkarılmasına izin vermez. Bu yüzden bilinen tanımıyla açık kaynak değil, “kaynağı açık” bir yazılımdır.</p></details>
+<details><summary>GitHub veya GitLab hesabı olmadan çalışır mı?</summary>
+<p>Evet. Repo listesi ve commit graph her Git reposuyla çalışır. Hesap yalnızca issue ve istekler için gerekir.</p></details>
+<details><summary>Repolarıma zarar verebilir mi?</summary>
+<p>Vermeyecek şekilde yapıldı. Budak, Git'in tanımadığı dosyaların üzerine yazmaz, <code>.env</code> gibi yok sayılanların bile; zorla push da yapmaz. Yalnızca henüz sunucuda olmayan commit'leri değiştirir, onu da geri alabilirsin. Attığın değişiklikler yaklaşık bir ay saklanır, sildiğin dalı veya stash'i hemen geri getirebilirsin. Testler gerçek repolarda binlerce rastgele işlem yapıp hiçbir şeyin kaybolmadığını denetler.</p></details>
+<details><summary>Açarken sistemim neden uyarı veriyor?</summary>
+<p>Paketler henüz ücretli bir sertifikayla imzalı değil. Windows ve macOS'ta nasıl açacağın <a href="{{link download}}">indirme sayfasında</a> yazıyor.</p></details>
+</section>
+
+<section class="end">
+<h2>Bütün projelerini bir arada gör</h2>
+<p class="actions">{{download button}} <a href="{{repo}}/issues">Sorun bildir veya öneride bulun</a></p>
+</section>
