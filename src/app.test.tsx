@@ -3,6 +3,7 @@
 // Runs the whole interface against the sample data of the website's demo, so a broken screen,
 // a missing translation or a command the demo does not know is found here.
 import { act } from "react";
+import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 declare global {
@@ -14,6 +15,18 @@ declare global {
 
 const errors: unknown[] = [];
 
+/** Every interface a test has started, so that it can be closed again. */
+const roots = vi.hoisted((): Root[] => []);
+vi.mock("react-dom/client", async (original) => {
+  const real = await original<typeof import("react-dom/client")>();
+  const createRoot: typeof real.createRoot = (...args) => {
+    const root = real.createRoot(...args);
+    roots.push(root);
+    return root;
+  };
+  return { ...real, createRoot };
+});
+
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   errors.length = 0;
@@ -23,7 +36,9 @@ beforeEach(async () => {
   document.body.innerHTML = '<div id="root"></div>';
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // One that stays open answers every later focus event too, which makes each test slower than the last.
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   expect(errors).toEqual([]);
   vi.restoreAllMocks();
 });
@@ -1785,7 +1800,7 @@ test("a change from elsewhere never replaces what was typed", async () => {
   await wait(1100);
   expect(saved).toEqual(["mine and more", "third"]);
   expect(all(".note, .error")).toHaveLength(0);
-});
+}, 15_000); // It waits for the pause before saving three times.
 
 test("text that could not be saved is there at the next start", async () => {
   await openProject();
