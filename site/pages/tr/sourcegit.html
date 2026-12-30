@@ -1,0 +1,56 @@
+<!--{"title":"Budak ve SourceGit: iki ücretsiz Git istemcisi karşılaştırması","description":"Budak ve SourceGit, Windows, macOS ve Linux'ta ücretsiz. Biri Git'in kendisinde, diğeri issue ve incelemelerde daha güçlü. Kaynaklarıyla dürüst bir karşılaştırma.","card":["Fiyat: ikisi de her sistemde ücretsiz","Issue, inceleme ve CI sonuçları: Budak","Submodule, worktree, Git LFS: SourceGit"]}-->
+<section class="hero">
+<h1>Budak mı, SourceGit mi?</h1>
+<p class="lead">İkisi de Windows, macOS ve Linux'ta, iş yerinde de ücretsiz. SourceGit, Git'in daha fazlasını kapsar. Budak ise çevresindekileri: issue'lar, incelemeler, CI sonuçları ve projelerinin listesi. Son kontrol: <time datetime="2026-12-30">30 Aralık 2026</time>.</p>
+</section>
+<section class="wide">
+<h2 class="sr-only">Karşılaştırma tablosu</h2>
+{{comparison sourcegit}}
+<p class="note">“Belirtilmemiş”, ürünün kendi sayfasında veya belgelerinde geçmediği anlamına gelir. Yine de mümkün olabilir.</p>
+</section>
+<section>
+<h2>En çok nerede ayrılıyorlar</h2>
+<h3>Issue'lar ve istekler</h3>
+<p>SourceGit birçok serviste pull veya merge request başlatabilir, issue numaralarını da bağlantıya çevirir. Budak oradan devam eder: bütün hesaplar için tek gelen kutusu, açıp yanıtlayabildiğin issue'lar, uygulamada okuyup yorumladığın, onayladığın ve birleştirdiğin istekler.</p>
+<h3>Git'in özel araçları</h3>
+<p>SourceGit'te submodule, worktree ve Git LFS araçları var. Budak'ta henüz hiçbiri yok. Bunlardan birine her gün ihtiyacın varsa SourceGit daha doğru seçim.</p>
+<h3>Geri almak</h3>
+<p>SourceGit kayıp commit'leri gösterebilir. Budak'ta commit, birleştirme, revert ve rebase için geri al ve yinele var; attığın değişiklikler de yaklaşık bir ay saklanır.</p>
+<h3>Lisans ve dil</h3>
+<p>SourceGit, MIT lisanslı açık kaynak bir proje. Budak'ın kaynak kodu herkese açık ama lisansı rakip ürünlere izin vermez. Budak'ın arayüzü Türkçe ve İngilizce. SourceGit birçok dilde var, ama proje sayfasındaki listede Türkçe yok.</p>
+</section>
+<section>
+<h2>Şu durumda SourceGit'i seç</h2>
+<ul>
+<li>Bilinen tanımıyla açık kaynak istiyorsun</li>
+<li>Submodule, worktree veya Git LFS'i para ödemeden kullanman gerekiyor</li>
+<li>Gitea, Gitee, Bitbucket veya Azure DevOps'ta istek başlatıyorsun</li>
+<li>Issue ve incelemeler için zaten tarayıcıyı kullanıyorsun</li>
+</ul>
+</section>
+<section>
+<h2>Ya da ikisini birden kullan</h2>
+<p>İkisi de diskindeki sıradan repolarla çalıştığı için birlikte iyi giderler. Genel durum, issue'lar ve incelemeler için Budak açık dursun; bir submodule ilgi istediğinde SourceGit'i aç.</p>
+</section>
+<section class="faq">
+<h2>Sorular</h2>
+<details><summary>Kendi GitLab sunucumla hangi ücretsiz Git istemcisi çalışır?</summary>
+<p>Pull ve push'u her istemci yapar. Budak ayrıca kendi GitLab sunucundaki issue'ları ve merge request'leri ücretsiz gösterir; SourceGit orada merge request başlatabilir.</p></details>
+<details><summary>İkisi de Linux'ta çalışır mı?</summary>
+<p>Evet. Budak AppImage, .deb ve .rpm olarak gelir. SourceGit de Linux paketleri yayınlar ve Debian 12'de test edildiğini belirtir.</p></details>
+<details><summary>Budak neden açık kaynak sayılmıyor?</summary>
+<p>Kodunu okuyabilir, değiştirebilir ve paylaşabilirsin, ama PolyForm Shield lisansı ondan rakip bir ürün yapmayı yasaklar. Açık kaynağın bilinen tanımı böyle bir sınıra izin vermez.</p></details>
+</section>
+<section>
+<h2>Kaynaklar</h2>
+<ul>
+<li><a href="https://github.com/sourcegit-scm/sourcegit">SourceGit'in proje sayfası</a>: özellikler, sistemler, diller ve lisans</li>
+<li><a href="https://git-scm.com/tools/guis">git-scm.com'daki fiyat ve platformlar</a></li>
+</ul>
+<p>Ürünler değişir. Burada güncelliğini yitirmiş bir şey görürsen <a href="{{repo}}/issues">haber ver</a>, düzeltelim.</p>
+</section>
+<section class="end">
+<h2>Kendi repolarınla dene</h2>
+<p class="actions">{{download button}} <a href="{{link compare}}">Altı istemciyi birlikte karşılaştır</a></p>
+<p>Diğer karşılaştırmalar: {{others}}.</p>
+</section>
